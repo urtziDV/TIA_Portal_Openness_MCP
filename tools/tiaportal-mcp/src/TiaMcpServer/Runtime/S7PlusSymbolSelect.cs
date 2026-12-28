@@ -7,8 +7,9 @@ using System.Text.Json.Nodes;
 
 namespace TiaMcpServer.Runtime
 {
-    // ReadPlcSymbolsS7Plus 的「读哪些」和「值怎么交出去」。不依赖 S7CommPlus 驱动，
-    // 离线用例直接编这个文件（驱动那半在 S7PlusSymbolReader.cs，要真 CPU 才验得了）。
+    // Selection ("what to read") and value formatting ("how to return values") for ReadPlcSymbolsS7Plus.
+    // Has no dependency on the S7CommPlus driver, so offline tests compile this file directly
+    // (the driver half lives in S7PlusSymbolReader.cs and requires a real CPU to test).
     internal static class S7PlusSymbolSelect
     {
         internal const int DefaultMaxItems = 200;
@@ -17,19 +18,19 @@ namespace TiaMcpServer.Runtime
         internal sealed class Selection
         {
             public List<string> Selected = new List<string>();
-            /// <summary>按名字要了、浏览结果里没有的；Suggestions 给同尾名的候选。</summary>
+            /// <summary>Requested by name but missing from browse results; Suggestions holds same-leaf-name candidates.</summary>
             public List<string> NotFound = new List<string>();
             public Dictionary<string, List<string>> Suggestions = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            /// <summary>点名点到数组 / 结构体（浏览里只有它的叶子）→ 名字 → 展开出的成员数。</summary>
+            /// <summary>Requested name referred to an array / struct (only its leaves appear in browse): name -> expanded member count.</summary>
             public Dictionary<string, int> Expanded = new Dictionary<string, int>(StringComparer.Ordinal);
             public int PrefixMatches;
-            /// <summary>匹配数超过 maxItems，只取了前 maxItems 个（浏览顺序）。</summary>
+            /// <summary>Match count exceeded maxItems; only the first maxItems (in browse order) were taken.</summary>
             public bool Truncated;
             public int MaxItems;
         }
 
         /// <summary>
-        /// TIA 写法 <c>"DB".Member</c> 与浏览名 <c>DB.Member</c> 对齐：去掉双引号、两端空白。
+        /// Aligns TIA notation <c>"DB".Member</c> with browse name <c>DB.Member</c>: strips double quotes and trims whitespace.
         /// </summary>
         internal static string Normalize(string name)
             => (name ?? "").Replace("\"", "").Trim();
@@ -41,15 +42,17 @@ namespace TiaMcpServer.Runtime
         public const int HardMaxTimeoutMs = 60000;
 
         /// <summary>
-        /// 单次请求超时。以前不设上限：timeoutMs=int.MaxValue 时 CPU 不回话，这次调用连同 Gate 锁一起挂死（审查 S7Plus）。
+        /// Per-request timeout. Previously uncapped: with timeoutMs=int.MaxValue and an unresponsive CPU,
+        /// the call and its Gate lock hung indefinitely (S7Plus review).
         /// </summary>
         internal static int ClampTimeout(int timeoutMs)
             => timeoutMs <= 0 ? DefaultTimeoutMs : Math.Min(timeoutMs, HardMaxTimeoutMs);
 
         /// <summary>
-        /// 没读成的那一项为什么没读成。驱动把「响应里没有这一项」的错误码初始化成 0xFFFFFFFFFFFFFFFF，
-        /// 跟引擎原来拿来标「驱动不认的类型」的 ulong.MaxValue 撞车 —— CPU 漏回的项被误报成 type not supported（审查 S7Plus）。
-        /// 现在「不认的类型」单独带 unsupported 标记，ulong.MaxValue 只表示 CPU 没回。
+        /// Explains why an item failed to read. The driver initializes the error code for "missing from response"
+        /// to 0xFFFFFFFFFFFFFFFF, colliding with the ulong.MaxValue sentinel the engine previously used for
+        /// "unsupported type" — so items omitted by the CPU were misreported as type not supported (S7Plus review).
+        /// Unsupported types now carry a dedicated unsupported flag; ulong.MaxValue strictly means omitted by the CPU.
         /// </summary>
         internal static string ReadErrorText(bool unsupported, ulong readError, string? errorText)
         {
@@ -59,9 +62,9 @@ namespace TiaMcpServer.Runtime
             return readError.ToString();
         }
 
-        /// <param name="browsed">驱动 Browse 出来的全部符号名，浏览顺序（= PLC 声明顺序）。</param>
-        /// <param name="names">按名字点的符号（精确匹配；精确找不到时，大小写不敏感且唯一才算命中）。</param>
-        /// <param name="prefix">前缀：读所有以它开头的符号（大小写不敏感），如 <c>MyDB.</c>。</param>
+        /// <param name="browsed">All symbol names returned by driver Browse, in browse order (= PLC declaration order).</param>
+        /// <param name="names">Symbols requested by name (exact match; if not found, falls back to unique case-insensitive match).</param>
+        /// <param name="prefix">Prefix: reads all symbols starting with it (case-insensitive), e.g. <c>MyDB.</c>.</param>
         internal static Selection Select(IReadOnlyList<string> browsed, IEnumerable<string> names, string prefix, int maxItems)
         {
             var sel = new Selection { MaxItems = ClampMax(maxItems) };
@@ -80,7 +83,7 @@ namespace TiaMcpServer.Runtime
                 else if (byLower.TryGetValue(n, out var ci) && ci.Count == 1) hit = ci[0];
                 if (hit == null)
                 {
-                    // 点到的是数组 / 结构体：浏览结果里只有叶子（SrcIP[1]、Conn.ID…），按它的成员展开。
+                    // Request targets an array / struct: browse results contain only leaves (SrcIP[1], Conn.ID...), so expand its members.
                     var members = browsed.Where(b => b.Length > n.Length
                                                      && b.StartsWith(n, StringComparison.OrdinalIgnoreCase)
                                                      && (b[n.Length] == '[' || b[n.Length] == '.')).ToList();
@@ -120,7 +123,7 @@ namespace TiaMcpServer.Runtime
             return sel;
         }
 
-        // 候选：最后一段名字相同的符号（「HeartBeat」写对了、DB 名写错了是最常见的错）。
+        // Candidates: symbols sharing the same trailing segment (correct "HeartBeat" with wrong DB name is the most common typo).
         private static List<string> SuggestFor(IReadOnlyList<string> browsed, string wanted)
         {
             int dot = wanted.LastIndexOf('.');
@@ -130,14 +133,14 @@ namespace TiaMcpServer.Runtime
                           .Take(5).ToList();
         }
 
-        /// <summary>驱动标签类名 → 数据类型名：PlcTagDInt → DInt。</summary>
+        /// <summary>Driver tag class name -> data type name: PlcTagDInt -> DInt.</summary>
         internal static string TypeNameOf(Type tagType)
         {
             var n = tagType?.Name ?? "";
             return n.StartsWith("PlcTag", StringComparison.Ordinal) && n.Length > 6 ? n.Substring(6) : n;
         }
 
-        /// <summary>驱动标签的 Value（bool/数值/字符/字符串/时间/数组）→ JSON。认不得的类型给字符串，不丢。</summary>
+        /// <summary>Driver tag Value (bool/number/char/string/time/array) -> JSON. Unknown types fall back to string without dropping data.</summary>
         internal static JsonNode? ToJson(object? value)
         {
             switch (value)
@@ -161,17 +164,17 @@ namespace TiaMcpServer.Runtime
             }
         }
 
-        /// <summary>S5TIME：驱动的 PlcTagS5Time 没有 Value，只有时基（0=10ms 1=100ms 2=1s 3=10s）和 0..999 的值。</summary>
+        /// <summary>S5TIME: driver PlcTagS5Time has no Value property, only time base (0=10ms, 1=100ms, 2=1s, 3=10s) and value 0..999.</summary>
         internal static TimeSpan S5TimeOf(ushort timeBase, ushort timeValue)
             => TimeSpan.FromMilliseconds(timeValue * S5BaseMs[timeBase & 3]);
 
         private static readonly int[] S5BaseMs = { 10, 100, 1000, 10000 };
 
-        /// <summary>DTL：驱动的 DateTime 只到秒，纳秒另存在 ValueNanosecond —— 拼回去，别把 .789 抹成 .0000000。</summary>
+        /// <summary>DTL: driver DateTime has second precision only; nanoseconds are stored separately in ValueNanosecond — combine them so .789 is not truncated to .0000000.</summary>
         internal static string DtlText(DateTime seconds, uint nanosecond)
             => seconds.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture) + "." + nanosecond.ToString("D9", CultureInfo.InvariantCulture);
 
-        /// <summary>驱动的 Quality 字节（OPC 风格）：高两位 11 = Good、01 = Uncertain、00 = Bad。</summary>
+        /// <summary>Driver Quality byte (OPC style): top two bits 11 = Good, 01 = Uncertain, 00 = Bad.</summary>
         internal static string QualityText(short quality)
         {
             switch (quality & 0xC0)

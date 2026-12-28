@@ -4,30 +4,36 @@ using System.Threading;
 namespace TiaMcpServer.Runtime
 {
     // ───────────────────────────────────────────────────────────────────────────
-    //  有时限、同一时刻只跑一个的调用器 —— 零依赖，可单测（S7PlusSymbolReader 用它包驱动调用）。
+    //  Time-bounded, single-flight exclusive runner — zero dependencies, unit-testable
+    //  (used by S7PlusSymbolReader to wrap driver calls).
     //
-    //  为什么要它（2026-11-02 现场）：ReadPlcSymbolsS7Plus 连续读 1211C，第二次常常卡死，timeoutMs 不管用，
-    //  整个引擎跟着堵住（外层工具闸被占，连 GetState 都不回），只能杀引擎进程。驱动里能无限等的地方不止一处
-    //  （断开时 Join 接收线程没有时限、TLS 层在两个线程间交接），逐处补时限补不全，所以在调用方加一道总时限：
-    //  - 驱动调用放到独立后台线程跑，调用方最多等 budgetMs；
-    //  - 到点调 abort（强制关掉连接，尽量把卡住的线程放出来），再等 graceMs，然后照样返回 TimedOut；
-    //  - 被放弃的线程如果还没退出，本调用器保持「忙」，后来的调用**立即**拿到 Busy（不排队、不发报文），
-    //    而不是像原来那样在锁上无限等。线程是后台线程，不挡进程退出。
+    //  Why this exists (2026-11-02 field report): repeated ReadPlcSymbolsS7Plus calls to a 1211C
+    //  frequently hung on the second call with timeoutMs having no effect, blocking the entire engine
+    //  (the outer tool gate stayed held so even GetState stopped responding) until the engine process
+    //  was killed. The driver has more than one place that can wait indefinitely (unbounded Join on the
+    //  receive thread during disconnect, TLS handoff between two threads). Adding timeouts piecemeal is
+    //  incomplete, so the caller enforces one overall deadline:
+    //  - The driver call runs on a dedicated background thread; the caller waits at most budgetMs.
+    //  - At deadline, abort is called (force-close the connection to try to unblock the stuck thread),
+    //    then wait graceMs, and still return TimedOut.
+    //  - If the abandoned thread has not exited yet, this runner stays "busy" so subsequent callers
+    //    **immediately** get Busy (no queueing, no packets sent) instead of blocking forever on a lock.
+    //    The thread is a background thread, so it does not prevent process exit.
     // ───────────────────────────────────────────────────────────────────────────
     internal sealed class BoundedExclusiveRunner
     {
         internal enum Status { Completed, Faulted, TimedOut, Busy }
 
-        private int _busy;                 // 0 = 空闲，1 = 有调用（含被放弃、还没退出的）占着
+        private int _busy;                 // 0 = idle, 1 = occupied by a call (including an abandoned thread that has not exited)
         private long _busySinceTicksUtc;
 
-        /// <summary>此刻是否有调用占着（含被放弃、仍卡在里面的）。</summary>
+        /// <summary>Whether a call currently holds the runner (including an abandoned thread still stuck inside).</summary>
         internal bool IsBusy => Volatile.Read(ref _busy) == 1;
 
-        /// <summary>最近一次 abort 自己抛的异常（没有则 null）。</summary>
+        /// <summary>Exception thrown by the most recent abort callback itself (null if none).</summary>
         internal Exception? LastAbortError { get; private set; }
 
-        /// <summary>占着多少秒（空闲时 0）。</summary>
+        /// <summary>How many seconds the runner has been busy (0 when idle).</summary>
         internal int BusySeconds
         {
             get
@@ -55,7 +61,7 @@ namespace TiaMcpServer.Runtime
                 catch (Exception e) { ex = e; }
                 finally
                 {
-                    Volatile.Write(ref _busy, 0);   // 线程真正退出才算空闲 —— 被放弃的线程卡着时后来者拿 Busy
+                    Volatile.Write(ref _busy, 0);   // Idle only once the thread actually exits — callers get Busy while an abandoned thread is stuck
                     done.Set();
                 }
             })
@@ -64,9 +70,9 @@ namespace TiaMcpServer.Runtime
 
             if (!done.Wait(Math.Max(1, budgetMs)))
             {
-                try { abort?.Invoke(); } catch (Exception e) { LastAbortError = e; }   // 放人失败不影响按时返回，留给调用方查
-                // 给被强行断开的线程一点时间退出（退出了后来者就不会拿 Busy）；
-                // 不管退没退出都按超时返回 —— 读到一半被断开，不能当成功
+                try { abort?.Invoke(); } catch (Exception e) { LastAbortError = e; }   // Abort failure must not prevent timely return; keep for caller inspection
+                // Give the force-disconnected thread a short grace window to exit (if it does, the next caller won't get Busy).
+                // Return TimedOut regardless — a read disconnected mid-flight must never count as success.
                 done.Wait(Math.Max(0, graceMs));
                 return Status.TimedOut;
             }

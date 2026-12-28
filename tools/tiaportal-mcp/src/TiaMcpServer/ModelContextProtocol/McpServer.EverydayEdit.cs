@@ -9,9 +9,9 @@ using TiaMcpServer.Siemens;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Partial: 日常对象编辑 —— 单个 PLC 变量的读/增/改/删、建变量表 / 监控表、删监控表、给 FB 建背景 DB、
-    /// 删设备、改名改号、编译硬件组态、归档工程。实现见 Portal.EverydayEdit.cs。
-    /// 删除类与 DeletePlcBlock 一个规格：dryRun 默认 true，预览把影响摆出来，实做后读回确认。
+    /// Partial: everyday object edits — single PLC tag read/create/edit/delete, create tag/watch tables, delete watch tables,
+    /// create instance DB for an FB, delete device, rename/renumber, compile hardware config, archive project. Implementation in Portal.EverydayEdit.cs.
+    /// Deletes match DeletePlcBlock: dryRun defaults to true, preview lists impact, real execution verifies via readback.
     /// </summary>
     public static partial class McpServer
     {
@@ -46,9 +46,9 @@ namespace TiaMcpServer.ModelContextProtocol
                 return new ResponseJsonReport
                 {
                     Ok = true,
-                    Message = $"{matched} 个变量符合条件（共 {data["totalTags"]} 个），返回 {returned} 个"
-                              + (matched > returned ? "；已截断，加筛选或调大 maxTags。" : "。")
-                              + (complete ? "" : " ⚠️ 软件单元没读成，只列了 PLC 根目录的变量表，清单不完整。"),
+                    Message = $"{matched} tag(s) matched (of {data["totalTags"]} total), returned {returned}"
+                              + (matched > returned ? "; truncated — narrow filter or increase maxTags." : ".")
+                              + (complete ? "" : " ⚠️ Software units could not be read; only root PLC tag tables are listed (incomplete)."),
                     Data = data,
                     Warnings = WarningsOf(data),
                     Meta = new JsonObject { ["timestamp"] = DateTime.Now, ["readOnly"] = true, ["truncated"] = matched > returned, ["complete"] = complete, ["scope"] = data["scope"]?.ToString() },
@@ -75,11 +75,11 @@ namespace TiaMcpServer.ModelContextProtocol
                 bool changed = data["changed"]!.GetValue<bool>();
                 bool verified = data["verified"]!.GetValue<bool>();
                 var name = data["after"]?["name"]?.ToString() ?? tagName;
-                var msg = created ? $"已新建变量 '{name}'（{data["after"]?["dataType"]} {data["after"]?["address"]}，表 '{data["after"]?["table"]}'）。"
-                    : changed ? $"已修改变量 '{tagName}'：{string.Join("、", data["changes"]!.AsArray())}。"
-                    : $"变量 '{tagName}' 与要求一致，没有改动。";
-                msg += verified ? "已读回确认。" : "⚠️ 读回对不上要求的值，见 Data.after。";
-                if (changed) msg += "记得 CompileAndDiagnosePlc、SaveProject。";
+                var msg = created ? $"Created tag '{name}' ({data["after"]?["dataType"]} {data["after"]?["address"]}, table '{data["after"]?["table"]}')."
+                    : changed ? $"Updated tag '{tagName}': {string.Join(", ", data["changes"]!.AsArray())}."
+                    : $"Tag '{tagName}' already matches requested values; no changes made.";
+                msg += verified ? " Verified via readback." : " ⚠️ Readback did not match requested values; see Data.after.";
+                if (changed) msg += " Remember to run CompileAndDiagnosePlc and SaveProject.";
                 return new ResponseJsonReport
                 {
                     Ok = verified,
@@ -107,8 +107,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 {
                     Ok = true,
                     Message = dryRun
-                        ? $"[dryRun] 未做任何改动。变量 '{t["name"]}'（{t["dataType"]} {t["address"]}，表 '{t["table"]}'）可以删除；确认后 dryRun=false。"
-                        : $"变量 '{t["name"]}' 已删除并读回确认不存在。请 CompileAndDiagnosePlc 看有没有引用断掉，再 SaveProject。",
+                        ? $"[dryRun] No changes made. Tag '{t["name"]}' ({t["dataType"]} {t["address"]}, table '{t["table"]}') can be deleted; re-run with dryRun=false to apply."
+                        : $"Tag '{t["name"]}' deleted and confirmed absent via readback. Run CompileAndDiagnosePlc to check for broken references, then SaveProject.",
                     Data = data,
                     Warnings = WarningsOf(data),
                     Meta = new JsonObject { ["timestamp"] = DateTime.Now, ["dryRun"] = dryRun },
@@ -118,7 +118,7 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         [McpServerTool(Name = "CreatePlcTagTable"), Description(
-            "[L2][PLC-Software] Create one EMPTY PLC tag table (变量表), optionally inside an existing tag-table group. Names are unique per PLC; a clash is refused. "
+            "[L2][PLC-Software] Create one EMPTY PLC tag table, optionally inside an existing tag-table group. Names are unique per PLC; a clash is refused. "
             + "Then fill it tag by tag with SetPlcTag (tagTableName = this table), or import a whole table with ImportPlcTagTable. "
             + "Requires: Connect + OpenProject (or AttachToOpenProject). Afterwards SaveProject.")]
         public static ResponseJsonReport CreatePlcTagTable(
@@ -133,7 +133,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 return new ResponseJsonReport
                 {
                     Ok = verified,
-                    Message = verified ? $"已新建变量表 '{data["tablePath"]}' 并读回确认。用 SetPlcTag 往里加变量，记得 SaveProject。" : "⚠️ 建表调用返回了，但读回没找到这张表。",
+                    Message = verified ? $"Created tag table '{data["tablePath"]}' and confirmed via readback. Add tags with SetPlcTag, then SaveProject." : "⚠️ Table creation returned, but readback could not find the table.",
                     Data = data,
                     Meta = new JsonObject { ["timestamp"] = DateTime.Now, ["verified"] = verified },
                 };
@@ -142,7 +142,7 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         [McpServerTool(Name = "CreatePlcWatchTable"), Description(
-            "[L2][PLC-Software] Create one EMPTY watch table (监控表), optionally inside an existing watch-table group. A name clash is refused. "
+            "[L2][PLC-Software] Create one EMPTY watch table, optionally inside an existing watch-table group. A name clash is refused. "
             + "Entries with a modify value go in with SetWatchTableModifyValue; plain monitor rows are added in the TIA UI. "
             + "Requires: Connect + OpenProject (or AttachToOpenProject). Afterwards SaveProject.")]
         public static ResponseJsonReport CreatePlcWatchTable(
@@ -157,7 +157,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 return new ResponseJsonReport
                 {
                     Ok = verified,
-                    Message = verified ? $"已新建监控表 '{data["tablePath"]}' 并读回确认。记得 SaveProject。" : "⚠️ 建表调用返回了，但读回没找到这张表。",
+                    Message = verified ? $"Created watch table '{data["tablePath"]}' and confirmed via readback. Remember to SaveProject." : "⚠️ Watch table creation returned, but readback could not find the table.",
                     Data = data,
                     Meta = new JsonObject { ["timestamp"] = DateTime.Now, ["verified"] = verified },
                 };
@@ -175,13 +175,13 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 var data = Portal.DeletePlcWatchTable(softwarePath, watchTableName, dryRun);
                 int entries = data["entryCount"]!.GetValue<int>();
-                var count = entries >= 0 ? $"{entries} 条条目" : "条目数读不出";
+                var count = entries >= 0 ? $"{entries} entry/entries" : "entry count unreadable";
                 return new ResponseJsonReport
                 {
                     Ok = true,
                     Message = dryRun
-                        ? $"[dryRun] 未做任何改动。监控表 '{data["watchTable"]}'（{count}）可以删除；确认后 dryRun=false。"
-                        : $"监控表 '{data["watchTable"]}' 已删除并读回确认不存在。记得 SaveProject。",
+                        ? $"[dryRun] No changes made. Watch table '{data["watchTable"]}' ({count}) can be deleted; re-run with dryRun=false to apply."
+                        : $"Watch table '{data["watchTable"]}' deleted and confirmed absent via readback. Remember to SaveProject.",
                     Data = data,
                     Warnings = WarningsOf(data),
                     Meta = new JsonObject { ["timestamp"] = DateTime.Now, ["dryRun"] = dryRun },
@@ -190,7 +190,7 @@ namespace TiaMcpServer.ModelContextProtocol
             catch (Exception ex) when (ex is not McpException) { throw EditError("DeletePlcWatchTable", watchTableName, ex); }
         }
 
-        [McpServerTool(Name = "CreateInstanceDB"), Description("[L2][PLC-Software] Create a single-instance DB (背景 DB) for an existing FB directly - no XML, no dummy call. dbName defaults to '<FB>_DB'; dbNumber 0 = auto; groupPath = existing block group. Read back incl. InstanceOfName (Data.verified). Then call the FB with it, CompileAndDiagnosePlc and SaveProject.")]
+        [McpServerTool(Name = "CreateInstanceDB"), Description("[L2][PLC-Software] Create a single-instance DB for an existing FB directly - no XML, no dummy call. dbName defaults to '<FB>_DB'; dbNumber 0 = auto; groupPath = existing block group. Read back incl. InstanceOfName (Data.verified). Then call the FB with it, CompileAndDiagnosePlc and SaveProject.")]
         public static ResponseJsonReport CreateInstanceDB(
             [Description("PLC software path, e.g. 'PLC_1'")] string softwarePath,
             [Description("the FB (name or group path), e.g. 'FB_Motor'")] string fbName,
@@ -205,8 +205,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 return new ResponseJsonReport
                 {
                     Ok = verified,
-                    Message = $"已为 FB '{data["fbName"]}' 建背景 DB '{data["dbName"]}'（DB{data["dbNumber"]}）。"
-                              + (verified ? "已读回确认它是这个 FB 的背景 DB。" : "⚠️ 读回没对上 InstanceOfName，见 Data。") + "记得 SaveProject。",
+                    Message = $"Created instance DB '{data["dbName"]}' (DB{data["dbNumber"]}) for FB '{data["fbName"]}'. "
+                              + (verified ? "Confirmed via readback as this FB's instance DB." : "⚠️ Readback InstanceOfName mismatch; see Data.") + " Remember to SaveProject.",
                     Data = data,
                     Meta = new JsonObject { ["timestamp"] = DateTime.Now, ["verified"] = verified },
                 };
@@ -227,8 +227,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 {
                     Ok = true,
                     Message = dryRun
-                        ? $"[dryRun] 未做任何改动。设备 '{data["deviceName"]}'" + (sw > 0 ? $" 里有 {sw} 套软件（程序会一起删掉，见 Data.software）" : "") + "；确认后 dryRun=false。"
-                        : $"设备 '{data["deviceName"]}' 已删除并读回确认不存在。记得 SaveProject。",
+                        ? $"[dryRun] No changes made. Device '{data["deviceName"]}'" + (sw > 0 ? $" contains {sw} software container(s) (programs will also be deleted; see Data.software)" : "") + "; re-run with dryRun=false to apply."
+                        : $"Device '{data["deviceName"]}' deleted and confirmed absent via readback. Remember to SaveProject.",
                     Data = data,
                     Warnings = WarningsOf(data),
                     Meta = new JsonObject { ["timestamp"] = DateTime.Now, ["dryRun"] = dryRun, ["softwareCount"] = sw },
@@ -250,13 +250,13 @@ namespace TiaMcpServer.ModelContextProtocol
                 var data = Portal.RenamePlcObject(kind, softwarePath, objectPath, newName, newNumber);
                 bool changed = data["changed"]!.GetValue<bool>();
                 bool verified = data["verified"]!.GetValue<bool>();
-                var msg = !changed ? $"'{data["oldName"]}' 已经是要求的名字/编号，没有改动。"
-                    : "已改：" + string.Join("，", new[]
+                var msg = !changed ? $"'{data["oldName"]}' already has the requested name/number; no changes made."
+                    : "Updated: " + string.Join(", ", new[]
                         {
                             data["oldName"]?.ToString() != data["newName"]?.ToString() ? $"'{data["oldName"]}' → '{data["newName"]}'" : null,
-                            data["newNumber"] != null && data["oldNumber"]?.ToString() != data["newNumber"]?.ToString() ? $"'{data["newName"]}' 编号 {data["oldNumber"]} → {data["newNumber"]}" : null,
-                        }.Where(x => x != null)) + "。"
-                      + (verified ? "已读回确认。" : "⚠️ 读回没对上，见 Data。") + "记得 CompileAndDiagnosePlc、SaveProject。";
+                            data["newNumber"] != null && data["oldNumber"]?.ToString() != data["newNumber"]?.ToString() ? $"'{data["newName"]}' number {data["oldNumber"]} → {data["newNumber"]}" : null,
+                        }.Where(x => x != null)) + ". "
+                      + (verified ? "Verified via readback." : "⚠️ Readback mismatch; see Data.") + " Remember to run CompileAndDiagnosePlc and SaveProject.";
                 return new ResponseJsonReport
                 {
                     Ok = verified,
@@ -282,11 +282,11 @@ namespace TiaMcpServer.ModelContextProtocol
                 bool collectedAll = collected.CollectFailures.Count == 0;
                 return new ResponseJsonReport
                 {
-                    // 编译跑完了，结果本身就是答案；明细没收全时 Ok=false —— 「0 条」可能是没收到。
+                    // Compile finished; the result itself is the answer. When details are incomplete, Ok=false ("0 items" may mean missing).
                     Ok = collectedAll,
-                    Message = $"硬件编译完成（{target}）：State={result.State}，错误 {result.ErrorCount}、警告 {result.WarningCount}。"
-                              + (hasErrors ? "见 Errors。" : "")
-                              + (collectedAll ? "" : "⚠️ 部分明细没收全，见 Data.collectFailures。"),
+                    Message = $"Hardware compile finished ({target}): State={result.State}, errors={result.ErrorCount}, warnings={result.WarningCount}. "
+                              + (hasErrors ? "See Errors. " : "")
+                              + (collectedAll ? "" : "⚠️ Some details were not collected; see Data.collectFailures."),
                     Errors = collected.Errors.ToArray(),
                     Warnings = collected.Warnings.ToArray(),
                     Data = new JsonObject
@@ -322,8 +322,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 {
                     Ok = verified,
                     Message = verified
-                        ? $"工程已归档：{data["archivePath"]}（{Math.Round((data["sizeBytes"]?.GetValue<long>() ?? 0) / 1048576.0, 1)} MB，{data["seconds"]} 秒）。"
-                        : "Archive 已执行，但目标目录里没找到生成的归档文件 —— 请到目录里看一眼。",
+                        ? $"Project archived: {data["archivePath"]} ({Math.Round((data["sizeBytes"]?.GetValue<long>() ?? 0) / 1048576.0, 1)} MB, {data["seconds"]} s)."
+                        : "Archive executed, but the resulting archive file was not found in the target directory — please check the directory.",
                     Data = data,
                     OutputPath = data["archivePath"]?.ToString(),
                     Meta = new JsonObject { ["timestamp"] = DateTime.Now, ["verified"] = verified },

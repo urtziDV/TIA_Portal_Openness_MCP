@@ -1,0 +1,10 @@
+This package does not bundle full Siemens official offline manuals.
+The MCP calling rules, PLC instruction summaries, HMI screen specifications, tool capability matrix, and runbooks needed for project generation are included in the repository:
+- README.md
+- docs/basic-plc-template-library.md
+- docs/hmi-unified-screen-spec-and-templates.md
+- docs/full-project-generation-runbook.md
+- docs/tools/*.md
+- tools/tiaportal-mcp/skill/SKILL.md
+
+For TIA Portal details beyond what is covered here, verify via MCP readback, reflection, and disposable test projects first.

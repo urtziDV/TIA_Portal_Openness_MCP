@@ -11,8 +11,8 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Classic/Basic HMI 画面 XML 离线构建器。
-    /// 这里只生成可审查、可解析的基础画面 XML；导入真实 TIA 项目前仍必须在临时项目里读回验证。
+    /// Offline XML builder for Classic/Basic HMI screens.
+    /// Generates reviewable, parseable basic screen XML only; readback verification in a temporary project is still required before importing into a real TIA project.
     /// </summary>
     public static class ClassicHmiScreenXmlBuilder
     {
@@ -178,12 +178,12 @@ namespace TiaMcpServer.ModelContextProtocol
 
             var name = GetString(item, "Name", "name", elementName.Split('.').Last() + "_" + id.Peek());
             var text = ExtractText(item["Text"] ?? item["text"]);
-            // V21 Classic HMI 各控件接受的属性子集严格不同。这里采用最小公共子集 + 类型扩展原则：
-            //   通用：BackColor / BorderColor / BorderWidth / Width / Height / Left / Top / ObjectName
-            //   Button / IOField：再加 Enabled / ForeColor / TabIndex / Visible
-            //   TextField：仅加 ForeColor（不带 Enabled / TabIndex / Visible — 标签是被动控件）
-            //   Rectangle：纯几何，啥都不加
-            //   IOField：再加 Mode
+            // V21 Classic HMI controls accept strictly different property subsets. Use minimal common subset + type extensions:
+            //   Common: BackColor / BorderColor / BorderWidth / Width / Height / Left / Top / ObjectName
+            //   Button / IOField: add Enabled / ForeColor / TabIndex / Visible
+            //   TextField: add only ForeColor (no Enabled / TabIndex / Visible — labels are passive controls)
+            //   Rectangle: pure geometry, add nothing
+            //   IOField: add Mode
             var attributes = new List<XElement>
             {
                 new XElement("BackColor", NormalizeColor(GetString(item, "BackColor", "backColor", GetPropertyString(item, "BackColor", "255, 255, 255")))),
@@ -207,19 +207,19 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 attributes.Add(new XElement("ForeColor", NormalizeColor(GetPropertyString(item, "ForeColor", "30, 41, 59"))));
             }
-            // Rectangle: 不加任何额外属性
+            // Rectangle: do not add any extra attributes
 
             if (elementName == "Hmi.Screen.IOField")
             {
                 attributes.Add(new XElement("Mode", GetPropertyString(item, "Mode", "InOutput")));
             }
 
-            // V21 Classic HMI 各控件接受的 MultilingualText composition 不同：
-            //   TextField → "Text"（单个）
-            //   Button    → "TextOff" + "TextOn"（两态文字，瞬时按钮两边一致即可）
-            //   IOField / Rectangle / Lamp → 无 Text composition（IOField 走 Tag binding，Rectangle 是图形）
+            // V21 Classic HMI controls accept different MultilingualText compositions:
+            //   TextField -> "Text" (single)
+            //   Button    -> "TextOff" + "TextOn" (two-state text; identical on both states for momentary buttons)
+            //   IOField / Rectangle / Lamp -> no Text composition (IOField uses tag binding, Rectangle is a shape)
             var objList = new XElement("ObjectList");
-            // Font composition 只对 Button / TextField / IOField 有效；Rectangle 是几何图形不带字体。
+            // Font composition applies only to Button / TextField / IOField; Rectangle is pure geometry without a font.
             if (elementName != "Hmi.Screen.Rectangle")
             {
                 objList.Add(BuildFont(id, GetPropertyInt(item, "FontSize", 14)));
@@ -233,7 +233,7 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 objList.Add(BuildMultilingualText(id, "Text", text));
             }
-            // IOField / Rectangle 不加 Text composition；交给 ProcessValue 动态绑定 / 静态颜色
+            // IOField / Rectangle do not get a Text composition; leave them to ProcessValue dynamic binding / static color
             var pv = BuildProcessValueDynamic(id, item);
             if (pv != null) objList.Add(pv);
             var ea = BuildEventActions(id, item);
@@ -319,7 +319,7 @@ namespace TiaMcpServer.ModelContextProtocol
                         new XAttribute("CompositionName", "Items"),
                         new XElement("AttributeList",
                             new XElement("Culture", "zh-CN"),
-                            new XElement("FontFamily", "宋体"),
+                            new XElement("FontFamily", "SimSun"),
                             new XElement("FontSize", Math.Max(8, fontSize)),
                             new XElement("FontStyle", "Regular")))));
         }
@@ -331,13 +331,13 @@ namespace TiaMcpServer.ModelContextProtocol
                 new XAttribute("CompositionName", compositionName),
                 BuildMultilingualTextItems(id, text));
         }
-        // 兼容老调用签名（默认 Text composition）
+        // Backward-compatible overload (defaults to Text composition)
         private static XElement BuildMultilingualText(ClassicIdAllocator id, string text)
             => BuildMultilingualText(id, "Text", text);
 
         private static XElement BuildMultilingualTextItems(ClassicIdAllocator id, string text)
         {
-            // V21 Classic HMI 期望非空文字内容用 <body><p>...</p></body> HTML 包装；空字符串则保持空 Text。
+            // V21 Classic HMI expects non-empty text wrapped in <body><p>...</p></body> HTML; empty string keeps an empty Text.
             var safe = text ?? "";
             XElement textElement;
             if (string.IsNullOrEmpty(safe))

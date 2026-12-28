@@ -4,14 +4,14 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading;
+using TiaMcpServer.I18n;
 using TiaMcpServer.ModelContextProtocol;
 
 namespace TiaMcpServer.Cli
 {
     /// <summary>
-    /// Thin CLI front-end: maps verbs (gen/patch/compile/export/import/describe/prewarm/schema/
-    /// version/help) onto the existing McpServer engine statics. No new Openness logic lives here —
-    /// it only loads input, calls the engine, formats output, and returns an exit code.
+    /// Thin CLI front-end mapping verbs (gen/patch/compile/export/import/describe/prewarm/
+    /// config/doctor/schema/version/help) onto the existing McpServer engine statics.
     /// </summary>
     public static class CliCommands
     {
@@ -22,6 +22,7 @@ namespace TiaMcpServer.Cli
 
         public static int Run(string[] args)
         {
+            Loc.SetFromCli(Opt(args, "--lang"));
             var verb = args[0].ToLowerInvariant();
             try
             {
@@ -36,7 +37,7 @@ namespace TiaMcpServer.Cli
                     case "prewarm": return Prewarm(args);
                     case "config": return Config(args);
                     case "doctor": return DoctorCli(args);
-                    case "schema": Console.WriteLine(SchemaText); return 0;
+                    case "schema": Console.WriteLine(SchemaText()); return 0;
                     case "version": Console.WriteLine("tia " + AssemblyVersion()); return 0;
                     default: PrintUsage(); return 0;
                 }
@@ -69,14 +70,21 @@ namespace TiaMcpServer.Cli
             EnsureConnectedOpen(Positional(args));
             var plc = Opt(args, "--plc") ?? "PLC_1";
             var c = McpServer.CompileAndDiagnosePlc(plc);
-            // 三态：ErrorCount==null 表示编译结果没读回来，不是零错误。
-            // 原来的 ?? 0 会让"读不回来"退 0，脚本和 CI 会当成编译干净，这里必须退 1。
+            // Three-state result: ErrorCount == null means compile diagnostics could not be read back, NOT zero errors.
             bool? clean = c.ErrorCount == null ? (bool?)null : c.ErrorCount.Value == 0;
-            var errorsText = c.ErrorCount?.ToString() ?? "(unreadable)";
-            var warningsText = c.WarningCount?.ToString() ?? "(unreadable)";
+            var errorsText = c.ErrorCount?.ToString() ?? Loc.T("(unreadable)", "(ilegible)");
+            var warningsText = c.WarningCount?.ToString() ?? Loc.T("(unreadable)", "(ilegible)");
             if (Flag(args, "--json")) Console.WriteLine(Json(c));
-            else if (clean == null) Console.WriteLine($"compile {plc}: state={c.State} errors={errorsText} warnings={warningsText} (compile result unreadable, NOT verified)");
-            else Console.WriteLine($"compile {plc}: state={c.State} errors={errorsText} warnings={warningsText}");
+            else if (clean == null)
+                Console.WriteLine(Loc.F(
+                    "compile {0}: state={1} errors={2} warnings={3} (compile result unreadable, NOT verified)",
+                    "compilar {0}: estado={1} errores={2} advertencias={3} (resultado de compilación ilegible, NO verificado)",
+                    plc, c.State, errorsText, warningsText));
+            else
+                Console.WriteLine(Loc.F(
+                    "compile {0}: state={1} errors={2} warnings={3}",
+                    "compilar {0}: estado={1} errores={2} advertencias={3}",
+                    plc, c.State, errorsText, warningsText));
             return clean == true ? 0 : 1;
         }
 
@@ -87,14 +95,13 @@ namespace TiaMcpServer.Cli
             if (Flag(args, "--json")) { Console.WriteLine(Json(tree)); }
             else
             {
-                // print the actual tree text, not just the "(retrieved)" status line
-                Console.WriteLine(tree.Tree ?? tree.Message ?? "(project tree)");
+                Console.WriteLine(tree.Tree ?? tree.Message ?? Loc.T("(project tree)", "(árbol de proyecto)"));
                 var plc = Opt(args, "--plc");
                 if (!string.IsNullOrWhiteSpace(plc))
                 {
                     var blocks = McpServer.GetBlocks(plc!, "");
                     Console.WriteLine();
-                    Console.WriteLine($"== {plc} · 程序块 ==");
+                    Console.WriteLine(Loc.F("== {0} · Program blocks ==", "== {0} · Bloques de programa ==", plc));
                     if (blocks.Items != null)
                         foreach (var b in blocks.Items)
                             Console.WriteLine($"  {b.TypeName,-12} {b.Name}  [{b.ProgrammingLanguage}]");
@@ -109,13 +116,13 @@ namespace TiaMcpServer.Cli
         {
             EnsureConnectedOpen(Positional(args));
             var plc = Opt(args, "--plc") ?? "PLC_1";
-            var outDir = Opt(args, "--out") ?? throw new ArgumentException("export requires --out <dir>");
-            var block = Opt(args, "--block") ?? throw new ArgumentException("export requires --block <path> (single block; bulk export not yet wired)");
+            var outDir = Opt(args, "--out") ?? throw new ArgumentException(Loc.T("export requires --out <dir>", "export requiere --out <carpeta>"));
+            var block = Opt(args, "--block") ?? throw new ArgumentException(Loc.T("export requires --block <path> (single block; bulk export not yet wired)", "export requiere --block <ruta> (un solo bloque; exportación masiva aún no conectada)"));
             Directory.CreateDirectory(outDir);
             bool scl = Flag(args, "--scl");
             if (scl) McpServer.ExportAsDocuments(plc, block, outDir);
             else McpServer.ExportBlock(plc, block, outDir);
-            Console.WriteLine($"exported {block} ({(scl ? "SCL/documents" : "XML")}) -> {outDir}");
+            Console.WriteLine(Loc.F("exported {0} ({1}) -> {2}", "exportado {0} ({1}) -> {2}", block, scl ? "SCL/documents" : "XML", outDir));
             return 0;
         }
 
@@ -123,7 +130,7 @@ namespace TiaMcpServer.Cli
         {
             EnsureConnectedOpen(Positional(args));
             var plc = Opt(args, "--plc") ?? "PLC_1";
-            var dir = Opt(args, "--from") ?? throw new ArgumentException("import requires --from <dir>");
+            var dir = Opt(args, "--from") ?? throw new ArgumentException(Loc.T("import requires --from <dir>", "import requiere --from <carpeta>"));
             bool overwrite = !Flag(args, "--no-overwrite");
             int n = 0;
 
@@ -138,10 +145,19 @@ namespace TiaMcpServer.Cli
             foreach (var f in docs)
             {
                 var name = Path.GetFileNameWithoutExtension(f);
-                try { McpServer.ImportFromDocuments(plc, "", dir, name, overwrite ? "Override" : "None"); Console.WriteLine($"  imported {name}"); n++; }
-                catch (Exception ex) { Console.Error.WriteLine($"  skip {name}: {ex.Message}"); }
+                try
+                {
+                    McpServer.ImportFromDocuments(plc, "", dir, name, overwrite ? "Override" : "None");
+                    Console.WriteLine(Loc.F("  imported {0}", "  importado {0}", name));
+                    n++;
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(Loc.F("  skip {0}: {1}", "  omitido {0}: {1}", name, ex.Message));
+                }
             }
-            if (n == 0) Console.Error.WriteLine($"no .xml or .s7dcl files found under {dir}");
+            if (n == 0)
+                Console.Error.WriteLine(Loc.F("no .xml or .s7dcl files found under {0}", "no se encontraron archivos .xml ni .s7dcl en {0}", dir));
             return n > 0 ? 0 : 1;
         }
 
@@ -149,95 +165,120 @@ namespace TiaMcpServer.Cli
         {
             if (Flag(args, "--stop"))
             {
-                if (!McpServer.Portal.IsConnected()) McpServer.Connect(); // attach to the running headless instance
-                McpServer.Disconnect();                          // Dispose it
-                Console.WriteLine("prewarm: stopped (headless instance disposed).");
+                if (!McpServer.Portal.IsConnected()) McpServer.Connect();
+                McpServer.Disconnect();
+                Console.WriteLine(Loc.T("prewarm: stopped (headless instance disposed).", "prewarm: detenido (instancia headless cerrada)."));
                 return 0;
             }
 
-            Console.WriteLine("prewarm: cold-starting headless TIA and holding it open. Press Ctrl+C to stop.");
+            Console.WriteLine(Loc.T(
+                "prewarm: cold-starting headless TIA and holding it open. Press Ctrl+C to stop.",
+                "prewarm: iniciando TIA Portal headless y manteniéndolo abierto. Pulsa Ctrl+C para detener."));
             McpServer.Connect();
-            Console.WriteLine($"prewarm: ready ({McpServer.GetState().Message}). Subsequent `tia` commands will attach in ~1s.");
+            Console.WriteLine(Loc.F(
+                "prewarm: ready ({0}). Subsequent `tia` commands will attach in ~1s.",
+                "prewarm: listo ({0}). Los siguientes comandos `tia` conectarán en ~1s.",
+                McpServer.GetState().Message ?? ""));
 
             var stop = new ManualResetEventSlim(false);
             Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Set(); };
             while (!stop.IsSet)
             {
                 stop.Wait(60000);
-                if (!stop.IsSet) { try { _ = McpServer.GetState(); } catch { } } // heartbeat
+                if (!stop.IsSet) { try { _ = McpServer.GetState(); } catch { } }
             }
             try { McpServer.Disconnect(); } catch { }
-            Console.WriteLine("prewarm: stopped.");
+            Console.WriteLine(Loc.T("prewarm: stopped.", "prewarm: detenido."));
             return 0;
         }
 
-        // One-click MCP registration into AI hosts (Claude Desktop / Claude Code / Cursor /
-        // VS Code), no manual JSON editing. Self-discovers everything: own exe path, TIA
-        // version from the registry, and the version-matching sibling exe.
         private static int Config(string[] args)
         {
             int ver = int.TryParse(Opt(args, "--tia-major-version"), out var v) && v > 0
                 ? v
                 : (TiaMcpServer.Siemens.Engineering.DetectTiaMajorVersion() ?? 21);
             string exe = McpConfigInstaller.ExeForVersion(ver);
-            // The engine itself now defaults to the lite roster, so a plain config is
-            // already the right one and pins no profile. --full is the opt-out; --lite is still
-            // accepted and still yields lite, since lite is the default.
             bool full = Flag(args, "--full");
+            bool allowWrite = Flag(args, "--allow-write");
+            bool allowPlcDownload = Flag(args, "--allow-plc-download");
+            string? lang = Loc.Normalize(Opt(args, "--lang"));
+            string? auditLog = Opt(args, "--audit-log");
 
             if (Flag(args, "--print"))
             {
                 Console.WriteLine("Claude Desktop / Claude Code / Cursor (mcpServers):");
-                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.McpServers, full));
+                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.McpServers, full, allowWrite, allowPlcDownload, lang, auditLog));
                 Console.WriteLine();
                 Console.WriteLine("VS Code — %APPDATA%\\Code\\User\\mcp.json (servers):");
-                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.VsCode, full));
+                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.VsCode, full, allowWrite, allowPlcDownload, lang, auditLog));
                 Console.WriteLine();
-                Console.WriteLine("Gemini CLI / Windsurf / Cline use the same mcpServers shape as the first snippet.");
+                Console.WriteLine(Loc.T(
+                    "Gemini CLI / Windsurf / Cline use the same mcpServers shape as the first snippet.",
+                    "Gemini CLI / Windsurf / Cline usan el mismo formato mcpServers del primer bloque."));
                 Console.WriteLine();
                 Console.WriteLine("Codex — %USERPROFILE%\\.codex\\config.toml (TOML):");
-                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.CodexToml, full));
+                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.CodexToml, full, allowWrite, allowPlcDownload, lang, auditLog));
                 return 0;
             }
 
-            string? only = Opt(args, "--host"); // claude|claude-code|cursor|vscode (default: all installed)
+            string? only = Opt(args, "--host");
             int done = 0, failed = 0;
             foreach (var h in McpConfigInstaller.KnownHosts())
             {
                 bool targeted = !string.IsNullOrEmpty(only) && MatchesHost(h.Name, only!);
                 if (!string.IsNullOrEmpty(only) && !targeted) continue;
 
-                // Without an explicit --host, only touch hosts that look installed —
-                // don't fabricate config files for IDEs the user doesn't have.
-                bool installed = System.IO.File.Exists(h.ConfigPath) ||
-                                 System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(h.ConfigPath));
+                bool installed = File.Exists(h.ConfigPath) ||
+                                 Directory.Exists(Path.GetDirectoryName(h.ConfigPath));
                 if (!targeted && !installed)
                 {
-                    Console.WriteLine("  [skip]   " + h.Name + " (not detected on this machine)");
+                    Console.WriteLine(Loc.F("  [skip]   {0} (not detected on this machine)", "  [omit]   {0} (no detectado en este equipo)", h.Name));
                     continue;
                 }
 
-                try { Console.WriteLine("  [ok]     " + h.Name + ": " + McpConfigInstaller.Apply(h.ConfigPath, exe, ver, h.Style, full)); done++; }
-                catch (Exception ex) { Console.Error.WriteLine("  [failed] " + h.Name + ": " + ex.Message); failed++; }
+                try
+                {
+                    Console.WriteLine("  [ok]     " + h.Name + ": " + McpConfigInstaller.Apply(h.ConfigPath, exe, ver, h.Style, full, allowWrite, allowPlcDownload, lang, auditLog));
+                    done++;
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine("  [failed] " + h.Name + ": " + ex.Message);
+                    failed++;
+                }
             }
 
+            string safetyMode = allowPlcDownload
+                ? Loc.T("live PLC download ENABLED", "descarga a PLC real HABILITADA")
+                : (allowWrite
+                    ? Loc.T("offline project write enabled (live PLC locked)", "escritura offline habilitada (PLC real bloqueado)")
+                    : Loc.T("safe read-only (default)", "solo lectura seguro (por defecto)"));
+
+            string profileDesc = full
+                ? Loc.T("full profile: all tools — exceeds VS Code/Copilot 128 and Windsurf 100 caps", "perfil full: todas las herramientas — supera los límites de VS Code/Copilot 128 y Windsurf 100")
+                : Loc.T("default lite profile: core tools; rest reachable via FindTools/CallTool", "perfil lite por defecto: herramientas clave; el resto accesible vía FindTools/CallTool");
+
             Console.WriteLine(done > 0
-                ? $"Configured {done} host(s) for TIA V{ver} -> {exe}{(full ? " [full profile: all tools — exceeds VS Code/Copilot's 128 and Windsurf's 100 tool cap]" : " [default lite profile: the core tools only; the rest stay reachable via FindTools/CallTool]")}. Restart the AI client to load it. (original config backed up as *.bak)"
-                : "No host config written. Targeted host not found, or use `config --print` to copy the snippet manually.");
-            Console.WriteLine("For other hosts, run `config --print` and paste the matching snippet.");
+                ? Loc.F(
+                    "Configured {0} host(s) for TIA V{1} -> {2} [{3}] [{4}]. Restart the AI client to load it. (original config backed up as *.bak)",
+                    "Configurado(s) {0} cliente(s) para TIA V{1} -> {2} [{3}] [{4}]. Reinicia el cliente IA para cargarlo. (configuración previa guardada como *.bak)",
+                    done, ver, exe, profileDesc, safetyMode)
+                : Loc.T(
+                    "No host config written. Targeted host not found, or use `config --print` to copy the snippet manually.",
+                    "No se escribió ninguna configuración. Cliente no encontrado; usa `config --print` para copiar el bloque manualmente."));
+            Console.WriteLine(Loc.T(
+                "For other hosts, run `config --print` and paste the matching snippet.",
+                "Para otros clientes, ejecuta `config --print` y pega el bloque correspondiente."));
             return failed > 0 && done == 0 ? 1 : 0;
         }
 
-        // `tia doctor` — standalone environment check that works even when the MCP host can't
-        // start the server (the exact situation where an in-server Doctor tool is unreachable).
-        // Read-only by default; --fix adds the current user to the Openness group (may UAC).
         private static int DoctorCli(string[] args)
         {
             bool fix = Flag(args, "--fix");
-            bool zh = Runtime.EnvironmentDoctor.PreferChinese;
+            bool es = Runtime.EnvironmentDoctor.PreferSpanish;
 
-            Console.WriteLine(zh
-                ? "tia doctor —— 环境体检" + (fix ? "（修复模式）" : "（只读；加 --fix 可自动把当前用户加入 Openness 组）")
+            Console.WriteLine(es
+                ? "tia doctor — comprobación de entorno" + (fix ? " (modo reparación)" : " (solo lectura; añade --fix para agregar el usuario al grupo Openness)")
                 : "tia doctor — environment check" + (fix ? " (fix mode)" : " (read-only; pass --fix to auto-add the Openness group)"));
 
             bool ready = true;
@@ -246,7 +287,7 @@ namespace TiaMcpServer.Cli
             {
                 Console.WriteLine($"  [{(ok ? " ok " : "FAIL")}] {name}: {detail}");
                 if (!ok && !string.IsNullOrEmpty(fixHint))
-                    Console.WriteLine($"         {(zh ? "修法" : "fix")}: {fixHint}");
+                    Console.WriteLine($"         {(es ? "solución" : "fix")}: {fixHint}");
             }
 
             var detected = TiaMcpServer.Siemens.Engineering.DetectTiaMajorVersion();
@@ -254,12 +295,10 @@ namespace TiaMcpServer.Cli
 
             foreach (var c in Runtime.EnvironmentDoctor.Run(compiled, detected))
             {
-                Line(c.Ok, c.Name(zh), c.Detail(zh), c.Fix(zh));
+                Line(c.Ok, c.Name(es), c.Detail(es), c.Fix(es));
                 if (c.Gating) ready &= c.Ok;
             }
 
-            // Openness group is the one check that can also repair itself, so it stays here rather
-            // than in the shared read-only set.
             bool groupOk; string groupDetail;
             try
             {
@@ -267,48 +306,44 @@ namespace TiaMcpServer.Cli
                     ? TiaMcpServer.Siemens.Openness.IsUserInGroup().GetAwaiter().GetResult()
                     : TiaMcpServer.Siemens.Openness.IsUserInGroupNoFix();
                 groupDetail = groupOk
-                    ? (zh ? "当前用户已在 'Siemens TIA Openness' 组" : "current user is in 'Siemens TIA Openness'")
-                    : (zh ? "当前用户不在 'Siemens TIA Openness' 组" : "current user NOT in 'Siemens TIA Openness'");
+                    ? (es ? "el usuario actual pertenece a 'Siemens TIA Openness'" : "current user is in 'Siemens TIA Openness'")
+                    : (es ? "el usuario actual NO pertenece a 'Siemens TIA Openness'" : "current user NOT in 'Siemens TIA Openness'");
             }
             catch (Exception ex)
             {
                 groupOk = false;
-                groupDetail = (zh ? "检查失败：" : "check failed: ") + ex.Message;
+                groupDetail = (es ? "comprobación fallida: " : "check failed: ") + ex.Message;
             }
-            Line(groupOk, zh ? "Openness 用户组" : "Openness user group", groupDetail,
-                zh ? "运行 `tia doctor --fix`（会弹 UAC），或用 lusrmgr.msc 把当前 Windows 用户加入本地组 'Siemens TIA Openness'，然后注销重登。"
+            Line(groupOk, es ? "Grupo de usuarios Openness" : "Openness user group", groupDetail,
+                es ? "ejecuta `tia doctor --fix` (solicita UAC), o añade tu usuario de Windows al grupo local 'Siemens TIA Openness' (lusrmgr.msc), cierra sesión y vuelve a entrar."
                    : "run `tia doctor --fix` (prompts UAC), or add your Windows user to the local group 'Siemens TIA Openness' (lusrmgr.msc) and sign out/in.");
             ready &= groupOk;
 
-            // AI host configs (informational — does not gate readiness)
             foreach (var h in McpConfigInstaller.KnownHosts())
             {
-                // "Registered" is not "working": a config copied from another machine, or one
-                // written before the bundle moved, still holds the entry while pointing at an exe
-                // that is gone — the host then silently fails to start the server.
                 string? cmd = McpConfigInstaller.RegisteredCommand(h);
                 bool present = cmd != null;
                 bool exeOk = present && File.Exists(cmd!);
                 string mark = !present ? " -- " : (exeOk ? " ok " : "FAIL");
                 string state = !present
-                    ? (zh ? "未注册" : "not registered")
+                    ? (es ? "no registrado" : "not registered")
                     : exeOk
-                        ? (zh ? "已注册 tia-portal" : "tia-portal registered")
-                        : (zh ? "已注册，但指向的引擎不存在：" + cmd : "registered, but the engine it points at is missing: " + cmd);
-                Console.WriteLine($"  [{mark}] {(zh ? "AI 客户端配置" : "AI host config")} — {h.Name}: {state}");
+                        ? (es ? "tia-portal registrado" : "tia-portal registered")
+                        : (es ? "registrado, pero el ejecutable no existe: " + cmd : "registered, but the engine it points at is missing: " + cmd);
+                Console.WriteLine($"  [{mark}] {(es ? "Configuración cliente IA" : "AI host config")} — {h.Name}: {state}");
                 if (present && !exeOk)
-                    Console.WriteLine("         " + (zh
-                        ? $"修法: 运行 `tia config --host {h.Name.Split(' ')[0].ToLowerInvariant()}` 重新指向本交付包的引擎。"
+                    Console.WriteLine("         " + (es
+                        ? $"solución: ejecuta `tia config --host {h.Name.Split(' ')[0].ToLowerInvariant()}` para apuntar al motor compilado."
                         : $"fix: run `tia config --host {h.Name.Split(' ')[0].ToLowerInvariant()}` to repoint it at this bundle's engine."));
             }
-            Console.WriteLine(zh
-                ? "         （一次性写入所有检测到的客户端：tia config）"
+            Console.WriteLine(es
+                ? "         (registrar en todos los clientes detectados: tia config)"
                 : "         (register into all detected hosts with: tia config)");
 
             Console.WriteLine(ready
-                ? (zh ? "READY —— 环境正常。下一步：重启 AI 客户端，让它调用 Bootstrap。"
+                ? (es ? "LISTO — entorno correcto. Siguiente paso: reinicia tu cliente IA y pide que ejecute Bootstrap."
                       : "READY — environment OK. Next: restart your AI client and ask it to call Bootstrap.")
-                : (zh ? "NOT READY —— 请按上面的『修法』处理 FAIL 项，然后重新运行 tia doctor。"
+                : (es ? "NO LISTO — corrige los elementos FAIL indicados arriba y vuelve a ejecutar `tia doctor`."
                       : "NOT READY — fix the FAIL items above, then run `tia doctor` again."));
             return ready ? 0 : 1;
         }
@@ -323,8 +358,6 @@ namespace TiaMcpServer.Cli
 
         private static void EnsureConnectedOpen(string projectPath)
         {
-            // Openness resolves a relative project path against the exe directory, not the shell's
-            // working dir — confusing failures. Resolve against CWD so `tia describe foo.ap21` works.
             if (!McpServer.Portal.IsConnected()) McpServer.Connect();
             McpServer.OpenProject(Path.GetFullPath(projectPath));
         }
@@ -341,10 +374,9 @@ namespace TiaMcpServer.Cli
         private static string Json(object o) =>
             JsonSerializer.Serialize(o, new JsonSerializerOptions { WriteIndented = true });
 
-        // First non-flag argument after the verb (the project/spec path); flag values are skipped.
         private static string Positional(string[] args)
             => CliVerbArgs.Positional(args)
-               ?? throw new ArgumentException($"`tia {args[0]}` requires a path argument. Run `tia help` for usage.");
+               ?? throw new ArgumentException(Loc.F("`tia {0}` requires a path argument. Run `tia help` for usage.", "`tia {0}` requiere una ruta. Ejecuta `tia help` para ver el uso.", args[0]));
 
         private static string? Opt(string[] args, string name)
         {
@@ -359,9 +391,9 @@ namespace TiaMcpServer.Cli
         private static string AssemblyVersion() =>
             Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "?";
 
-        private static void PrintUsage() => Console.WriteLine(UsageText);
+        private static void PrintUsage() => Console.WriteLine(UsageText());
 
-        private const string UsageText =
+        private static string UsageText() => Loc.T(
 @"tia — drive TIA Portal from a single spec. (Same engine as the MCP server.)
 
 USAGE
@@ -373,23 +405,40 @@ USAGE
   tia export   <project.apXX> --plc NAME --out DIR --block PATH [--scl]
   tia import   <project.apXX> --plc NAME --from DIR [--no-overwrite]
   tia prewarm  [--stop]                                   Hold a headless instance open (~1s attach after)
-  tia config   [--host claude|claude-code|cursor|vscode|codex|gemini|windsurf|cline] [--print] [--full]
-                                                          One-click: register this MCP into all detected AI hosts
-                                                          (Claude Desktop / Claude Code / Cursor / VS Code); auto-picks
-                                                          the exe matching your installed TIA version.
-                                                          Default lists the core tools; the rest stay reachable
-                                                          on demand via FindTools + CallTool.
-                                                          --full = list every tool instead (rejected by VS Code/
-                                                          Copilot above 128 and Windsurf above 100)
-  tia doctor   [--fix]                                    Environment check: TIA install, exe/version match, Openness
-                                                          group, AI host configs. --fix auto-adds the Openness group
+  tia config   [--host claude|claude-code|cursor|vscode|codex|gemini|windsurf|cline]
+               [--print] [--full] [--lang en|es] [--allow-write] [--allow-plc-download] [--audit-log PATH]
+                                                          Register this MCP into detected AI hosts (safe read-only by default).
+  tia doctor   [--fix] [--lang en|es]                     Environment check: TIA install, exe/version match, Openness
+                                                          group, AI host configs. --fix auto-adds the Openness group.
   tia schema                                              Print the spec field reference
   tia version
 
-GLOBAL FLAGS (also accepted): --with-ui, --tia-portal-location PATH, --tia-major-version N
-Exit code: 0 = success, 1 = completed with failed steps, 2 = error.";
+GLOBAL FLAGS: --lang en|es, --with-ui, --tia-portal-location PATH, --tia-major-version N,
+              --read-only, --allow-write, --allow-plc-download, --audit-log PATH|off
+Exit code: 0 = success, 1 = completed with failed steps, 2 = error.",
+@"tia — controla TIA Portal desde una sola especificación. (Mismo motor que el servidor MCP.)
 
-        private const string SchemaText =
+USO
+  tia gen      <spec.yaml|json> [--dry-run] [--json]      Genera un proyecto desde una especificación
+  tia patch    <spec.yaml|json> [--dry-run] [--json] [--no-overwrite]
+                                                          Actualiza un proyecto EXISTENTE (spec.projectPath)
+  tia compile  <project.apXX> [--plc NAME] [--json]       Compila y diagnostica un PLC
+  tia describe <project.apXX> [--plc NAME] [--json]       Muestra el árbol del proyecto (y bloques PLC)
+  tia export   <project.apXX> --plc NAME --out DIR --block PATH [--scl]
+  tia import   <project.apXX> --plc NAME --from DIR [--no-overwrite]
+  tia prewarm  [--stop]                                   Mantiene una instancia headless abierta (~1s al reconectar)
+  tia config   [--host claude|claude-code|cursor|vscode|codex|gemini|windsurf|cline]
+               [--print] [--full] [--lang en|es] [--allow-write] [--allow-plc-download] [--audit-log RUTA]
+                                                          Registra este MCP en clientes IA detectados (solo lectura por defecto).
+  tia doctor   [--fix] [--lang en|es]                     Comprobación de entorno: TIA, versión, grupo Openness y clientes IA.
+  tia schema                                              Muestra la referencia de campos de especificación
+  tia version
+
+OPCIONES GLOBALES: --lang en|es, --with-ui, --tia-portal-location RUTA, --tia-major-version N,
+                   --read-only, --allow-write, --allow-plc-download, --audit-log RUTA|off
+Código de salida: 0 = éxito, 1 = completado con pasos fallidos, 2 = error.");
+
+        private static string SchemaText() => Loc.T(
 @"PROJECT SPEC (YAML or JSON). JSON is canonical; YAML is for humans.
 Used by `tia gen` (build from zero) and `tia patch` (upsert into existing).
 
@@ -417,6 +466,34 @@ NOTES
   * Set width/height to the panel's native resolution or the screen is clipped.
   * Use absolute addresses (%M..) for hmiTags to pass read-back verification.
   * patch --no-overwrite protects hand-edited LAD code blocks (imported as None);
-    UDT/DB/tag tables always re-sync to the spec.";
+    UDT/DB/tag tables always re-sync to the spec.",
+@"ESPECIFICACIÓN DE PROYECTO (YAML o JSON). JSON es canónico; YAML es más legible.
+Usado por `tia gen` (crear desde cero) y `tia patch` (actualizar existente).
+
+  projectName     string  gen: obligatorio. Nombre del proyecto.
+  projectPath     string  patch: obligatorio. Ruta al archivo .apXX.
+  directoryPath   string  gen: carpeta de salida (por defecto %TEMP%).
+  plcName         string  por defecto PLC_1.
+  plcFamily       string  por defecto S7-1500.
+  plcMlfb         string  referencia exacta (opcional).
+  hmiName         string  omitir para no crear HMI.
+  hmiFamily       string  por defecto WinCCUnifiedPC.
+  hmiSoftwarePath string  vacío = autodetección.
+  connectionName  string  por defecto HMI_Connection_1.
+  udt[]           objects mismo formato que BuildPlcUdt / PlcBuildAndImport.
+  globalDb[]      objects mismo formato que BuildPlcGlobalDb.
+  tagTable[]      objects mismo formato que BuildPlcTagTable.
+  sclSourceFiles[] strings rutas a archivos externos .scl.
+  ladDocs[]       {importPath, name}  importación de documentos S7DCL.
+  hmiScreens[]    {screenName, width, height, designJson(object)}.
+  hmiTags[]       {tagTableName?, tagName, hmiDataType?, plcTag?, address?}.
+  compile         bool   por defecto true.
+  save            bool   por defecto true.
+
+NOTAS
+  * Usa la resolución nativa del panel en width/height o la pantalla se recortará.
+  * Usa direcciones absolutas (%M..) en hmiTags para superar la verificación por lectura.
+  * patch --no-overwrite protege bloques LAD editados a mano (importados como None);
+    UDT/DB/tablas de variables siempre se sincronizan con la especificación.");
     }
 }

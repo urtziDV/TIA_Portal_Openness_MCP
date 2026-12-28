@@ -8,8 +8,16 @@
         // Tool roster size: "lite" (default, the core tools) or "full" (everything).
         // null = not given on the command line; TIA_MCP_PROFILE then decides.
         public string? Profile { get; set; }
-        // --read-only: refuse every tool that could change the project, the CPU or the open project (#67).
+        // Language override: "en" or "es". null = TIA_MCP_LANG env var or OS UI culture (default "en").
+        public string? Language { get; set; }
+        // --read-only: force strict read-only mode (overrides --allow-write and --allow-plc-download).
         public bool ReadOnly { get; set; }
+        // --allow-write: opt in to Tier 1 offline project writes (safe read-only is default).
+        public bool AllowWrite { get; set; }
+        // --allow-plc-download: opt in to Tier 2 live PLC downloads/online mutations.
+        public bool AllowPlcDownload { get; set; }
+        // --audit-log: custom path for audit.jsonl (or "off" to disable).
+        public string? AuditLogPath { get; set; }
         public string? Transport { get; set; } // "stdio" (default) or "http"
         public string? HttpPrefix { get; set; } // e.g. "http://127.0.0.1:8765/"
         public string? HttpApiKey { get; set; } // optional X-API-Key header value (or TIA_MCP_HTTP_API_KEY)
@@ -143,9 +151,37 @@
                         }
                         break;
 
+                    case "-lang":
+                    case "--lang":
+                        if (i + 1 < args.Length)
+                        {
+                            options.Language = args[i + 1];
+                            i++;
+                        }
+                        break;
+
                     case "-read-only":
                     case "--read-only":
                         options.ReadOnly = true;
+                        break;
+
+                    case "-allow-write":
+                    case "--allow-write":
+                        options.AllowWrite = true;
+                        break;
+
+                    case "-allow-plc-download":
+                    case "--allow-plc-download":
+                        options.AllowPlcDownload = true;
+                        break;
+
+                    case "-audit-log":
+                    case "--audit-log":
+                        if (i + 1 < args.Length)
+                        {
+                            options.AuditLogPath = args[i + 1];
+                            i++;
+                        }
                         break;
 
                     case "-profile":

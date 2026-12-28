@@ -380,7 +380,7 @@ Use the CompileAndDiagnosePlc tool with:
 Steps:
 1. EnsureUnifiedHmiConnection — hmiSoftwarePath='{hmiSoftwarePath}', connectionName='{connectionName}', plcName='{plcName}'.
 2. EnsureUnifiedHmiScreen — hmiSoftwarePath='{hmiSoftwarePath}', screenName='{screenName}'.
-3. EnsureUnifiedHmiTagTable — hmiSoftwarePath='{hmiSoftwarePath}', tagTableName='默认变量表'.
+3. EnsureUnifiedHmiTagTable — hmiSoftwarePath='{hmiSoftwarePath}', tagTableName='Default tag table'.
 4. EnsureUnifiedHmiTag (repeat for each tag) — bind each tag to a PLC DB variable.
 5. ApplyUnifiedHmiScreenDesignJson — apply complete layout JSON (controls with positions, text, properties).
 6. EnsureUnifiedHmiDynamization (optional) — bind controls to HMI tags for live values.

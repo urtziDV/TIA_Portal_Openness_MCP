@@ -1,59 +1,59 @@
 {
   "kind": "udt",
   "tool": "PlcBuildAndImport",
-  "description": "通用状态 UDT，不绑定任何业务对象。每个成员带中文注释。",
+  "description": "Generic status UDT, not tied to any specific business object. Includes a comment for each member.",
   "json": {
     "name": "UDT_BasicStatus",
     "members": [
       {
         "name": "Active",
         "datatype": "Bool",
-        "commentZhCn": "运行/激活标志"
+        "commentZhCn": "Run/active flag"
       },
       {
         "name": "Ready",
         "datatype": "Bool",
-        "commentZhCn": "就绪标志（可启动）"
+        "commentZhCn": "Ready flag (can start)"
       },
       {
         "name": "Error",
         "datatype": "Bool",
-        "commentZhCn": "故障标志"
+        "commentZhCn": "Fault flag"
       },
       {
         "name": "Warning",
         "datatype": "Bool",
-        "commentZhCn": "警告标志"
+        "commentZhCn": "Warning flag"
       },
       {
         "name": "State",
         "datatype": "Int",
         "startValue": "0",
-        "commentZhCn": "状态码（0=空闲，>0=各工作状态）"
+        "commentZhCn": "State code (0=idle, >0=operating states)"
       },
       {
         "name": "ErrorCode",
         "datatype": "Int",
         "startValue": "0",
-        "commentZhCn": "故障代码（0=无故障）"
+        "commentZhCn": "Fault code (0=no fault)"
       },
       {
         "name": "Setpoint",
         "datatype": "Real",
         "startValue": "0.0",
-        "commentZhCn": "设定值"
+        "commentZhCn": "Setpoint"
       },
       {
         "name": "Actual",
         "datatype": "Real",
         "startValue": "0.0",
-        "commentZhCn": "实际值"
+        "commentZhCn": "Actual value"
       },
       {
         "name": "Output",
         "datatype": "Real",
         "startValue": "0.0",
-        "commentZhCn": "输出值"
+        "commentZhCn": "Output value"
       }
     ]
   }

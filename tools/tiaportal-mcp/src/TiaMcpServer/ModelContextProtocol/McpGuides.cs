@@ -50,7 +50,7 @@ Connect → (OpenProject | AttachToOpenProject | CreateProject) → GetProjectTr
 - softwarePath is the PLC SOFTWARE name (e.g. 'DemoPLC', 'PLC_1'), NOT the device/station name. When rejected, GetProjectTree shows the real one; fuzzy matching exists but exact is faster.
 - Openness export does not work while online: tools auto GoOffline where safe; if you see 'not supported in online mode', call GoOffline(softwarePath) and retry.
 - Cold start is slow (TIA launch). If many operations are planned, keep one session; do not Disconnect between calls.
-- .s7dcl block/network TITLES cannot inline Chinese: S7_NetworkTitle / S7_BlockTitle := ""中文"" imports silently as zero blocks ('importedBlocks:0' or 'Failed importing'). Keep the header ASCII (Chinese inside SCL body comments is fine); put a Chinese title in a .s7res MLC reference instead.
+- .s7dcl block/network TITLES cannot inline Chinese: S7_NetworkTitle / S7_BlockTitle := ""non-ASCII text"" imports silently as zero blocks ('importedBlocks:0' or 'Failed importing'). Keep the header ASCII (Chinese inside SCL body comments is fine); put a Chinese title in a .s7res MLC reference instead.
 - Verify a change actually LANDED by the block's ModifiedDate (= today), NOT by 'compiled with 0 errors' — an old block body plus a freshly imported tag table still compiles clean, so 0 errors does not prove your new logic is in.",
 
             ["scl"] =
@@ -97,7 +97,7 @@ INSTRUCTION GOTCHAS (compile-verified on S7-1500/V21 — these are the ones weak
 
             ["lad"] =
 @"LADDER (LAD) — READING & AUTHORING (verified):
-READING/ANALYZING existing LAD: call DescribeBlockLogic(softwarePath, blockPath). It reconstructs each rung as a readable expression (series contacts = ' · ', parallel = ' + ', NC shown as '/operand'), lists coils ( )/(S)/(R) and MOVE/compare/timer boxes with operands, and FLAGS a contact wired to a literal constant ('⟨恒断·禁用本行⟩' = a NO contact on FALSE that silently disables its rung). Use it instead of exporting XML and tracing wires by hand — it is the accurate, fast path.
+READING/ANALYZING existing LAD: call DescribeBlockLogic(softwarePath, blockPath). It reconstructs each rung as a readable expression (series contacts = ' · ', parallel = ' + ', NC shown as '/operand'), lists coils ( )/(S)/(R) and MOVE/compare/timer boxes with operands, and FLAGS a contact wired to a literal constant ('⟨ALWAYS-OPEN·rung disabled⟩' = a NO contact on FALSE that silently disables its rung). Use it instead of exporting XML and tracing wires by hand — it is the accurate, fast path.
 AUTHORING: DO NOT hand-write SimaticML FlgNet XML — UId bookkeeping and entity escaping make it fail constantly. The reliable path is S7DCL ladder TEXT imported with ImportBlocksFromDocuments(importPath=directory) / ImportFromDocuments. Files: Block.s7dcl (+ optional Block.s7res for Chinese texts), both UTF-8 WITH BOM.
 S7DCL LADDER DIALECT (compile-verified on S7-1500/V21):
 Block skeleton — LAD FCs return Void:

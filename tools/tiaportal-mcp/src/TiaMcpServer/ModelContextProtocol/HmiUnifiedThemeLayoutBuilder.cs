@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Unified HMI 主题/布局执行 JSON 构建器。
-    /// 只生成 ApplyUnifiedHmiScreenDesignJson 可消费的 JSON，不连接 TIA，不修改项目。
+    /// Unified HMI theme/layout execution-JSON builder.
+    /// Produces only JSON consumable by ApplyUnifiedHmiScreenDesignJson; does not connect to TIA or modify projects.
     /// </summary>
     public static class HmiUnifiedThemeLayoutBuilder
     {

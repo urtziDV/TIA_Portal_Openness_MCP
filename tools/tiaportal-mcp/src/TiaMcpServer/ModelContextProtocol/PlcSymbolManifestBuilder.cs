@@ -11,8 +11,8 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// PLC 符号清单离线提取器。
-    /// 用于从 PLC tag table / GlobalDB XML 导出物中提取可供 HMI 绑定校验的精确符号，避免手工猜变量。
+    /// Offline PLC symbol manifest extractor.
+    /// Extracts exact symbols from PLC tag table / GlobalDB XML exports for HMI binding validation without guessing tags.
     /// </summary>
     public static class PlcSymbolManifestBuilder
     {
@@ -73,9 +73,9 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["ok"] = errors.Count == 0 && symbols.Length > 0,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线 PLC 符号提取：不连接 TIA Portal，不打开工程，不导入 PLC/HMI 对象。",
-                    ["write"] = "只读取调用方提供的 XML 文件或目录，不修改工程、reference 或交付包。",
-                    ["binding"] = "提取结果用于 HMI 绑定预检；最终仍需临时工程导入/读回/编译诊断确认。"
+                    ["tia"] = "Offline PLC symbol extraction: does not connect to TIA Portal, open projects, or import PLC/HMI objects.",
+                    ["write"] = "Reads only caller-provided XML files or directories; does not modify any project, reference, or delivery package.",
+                    ["binding"] = "Extracted symbols feed HMI binding precheck; final verification still requires temporary-project import/readback/compile diagnostics."
                 },
                 ["fileCount"] = files.Length,
                 ["symbolCount"] = symbols.Length,
@@ -276,8 +276,8 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线 PLC 符号提取，不连接 TIA Portal，不打开工程，不导入对象。");
-            md.AppendLine("- 只写 reports 目录下的探针文件，不修改工程、reference 或交付包。");
+            md.AppendLine("- Offline PLC symbol extraction: does not connect to TIA Portal, open projects, or import objects.");
+            md.AppendLine("- Writes probe files only under the reports directory; does not modify any project, reference, or delivery package.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);

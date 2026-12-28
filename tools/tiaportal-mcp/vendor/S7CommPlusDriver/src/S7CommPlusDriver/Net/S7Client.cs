@@ -70,7 +70,7 @@ namespace S7CommPlusDriver
 
 		bool m_SslActive = false;
 		Thread m_runThread;
-		// TiaMcpServer 修改（2026-11-02）：volatile —— 另一个线程置位要能被接收循环看到
+		// TiaMcpServer modified (2026-11-02): volatile so writes from another thread are visible to the receive loop
 		volatile bool m_runThread_DoStop;
 		IntPtr m_ptr_ssl_method;
 		IntPtr m_ptr_ctx;
@@ -173,9 +173,9 @@ namespace S7CommPlusDriver
 		// Der Task der kontinuierlich ausgeführt wird
 		private void RunThread()
 		{
-			// TiaMcpServer 修改（2026-10-18）：原版循环没有 try，畸形 / 截断报文在后台线程抛出的异常
-			// （数组越界、TLS 层解析异常等）没人接，.NET Framework 会直接结束整个进程。
-			// 现在接住后记错误码并停止接收线程，等待方按超时 / 错误返回；不往 Console 写（宿主走 stdio）。
+			// TiaMcpServer modified (2026-10-18): original loop had no try/catch, so exceptions from malformed/truncated
+			// packets on the background thread (IndexOutOfRange, TLS parse errors, etc.) terminated the process in .NET Framework.
+			// Catch them, record the error code, and stop the receive thread so waiters return on timeout/error without writing to Console (stdio host).
 			try
 			{
 				RunThreadLoop();
@@ -469,7 +469,7 @@ namespace S7CommPlusDriver
 		public int Disconnect()
 		{
 			m_runThread_DoStop = true;
-			// TiaMcpServer 修改（2026-11-02）：原来无时限 Join，接收线程卡住时断开就永远不返回；最多等 3 秒，然后照样关 socket
+			// TiaMcpServer modified (2026-11-02): original unbounded Join hung forever if the receive thread stalled; wait at most 3 seconds, then close the socket anyway
 			m_runThread?.Join(3000);
 
 			Socket?.Close();
@@ -478,7 +478,7 @@ namespace S7CommPlusDriver
 		}
 
 		/// <summary>
-		/// TiaMcpServer 新增（2026-11-02）：强制断开，供调用方超时放弃时把卡住的线程放出来。不等接收线程、不发报文，可从任意线程重复调。
+		/// TiaMcpServer added (2026-11-02): forced disconnect so callers timing out can unblock a stalled thread. Does not wait on the receive thread or send packets; safe to call repeatedly from any thread.
 		/// </summary>
 		public void Abort()
 		{

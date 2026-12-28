@@ -78,9 +78,9 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 var list = Portal.GetBlocks(softwarePath, regexName);
 
-                // null = 根本没查成（没连接/没打开项目）；空列表 = 这个 PLC 里确实没有。
-                // 以前 Portal 层无项目时返回空列表，两件事被同一个值表示，于是下面那句
-                // `if (list != null)` 恒为真、`else throw` 永不执行，离线调用得到「成功，0 个」。
+                // null = lookup failed (disconnected / no open project); empty list = PLC genuinely has none.
+                // Previously Portal returned an empty list with no project, conflating both states so
+                // `if (list != null)` was always true and `else throw` never ran, reporting "success, 0 items" offline.
                 if (list == null)
                 {
                     throw new McpException(
@@ -391,16 +391,15 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 Portal.ImportBlock(softwarePath, groupPath, importPath);
 
-                // 读回校验的判据是 **XML 里声明的块名 + 块号**，不是 XML 文件名。
-                // 原来按文件名找：把 OB100 的 XML 存成 OB100.xml 导进去，块在 TIA 里
-                // 实际叫 Startup，于是一次成功的导入被报成「NOT found after import」——
-                // 调用方照着这个结论去重导、去排查一个根本不存在的问题。
+                // Readback matches on **block name + block number declared in XML**, not XML filename.
+                // Matching by filename reported OB100.xml (whose block name in TIA is "Startup") as "NOT found after import",
+                // sending callers to retry and debug a non-existent failure.
                 var outcome = VerifyImportedBlock(softwarePath, importPath);
 
                 if (outcome.State == PlcBlockVerificationState.Mismatch)
                 {
-                    // 确知不符：块进去了，但和 XML 声明的不是同一个东西。
-                    // 这是**可判定的失败**，不能返回一条带 ⚠ 的正常响应了事。
+                    // Confirmed mismatch: the block was imported, but does not match what XML declared.
+                    // This is a **decidable failure**; never return a normal response with a warning icon.
                     throw new McpException(
                         $"ImportBlock: the block was imported from '{importPath}' into '{groupPath}', "
                         + $"but read-back does NOT match what the XML declares: {outcome.Detail}. "
@@ -414,7 +413,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 {
                     Message = verified
                         ? $"Block imported from '{importPath}' to '{groupPath}' (verified)"
-                        : $"⚠ 未验证：block imported from '{importPath}' to '{groupPath}', but the read-back "
+                        : $"⚠ UNVERIFIED: block imported from '{importPath}' to '{groupPath}', but the read-back "
                           + $"could not confirm it ({outcome.Detail}). Confirm with GetBlocks / GetBlockInfo "
                           + "before treating this as done.",
                     Meta = new JsonObject
@@ -632,10 +631,9 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 var result = Portal.CompileSoftware(softwarePath, password);
 
-                // 收集不再吞：CollectCompilerMessages 内部逐条兜异常，把能拿到的都拿回来，
-                // 拿不到的记进 CollectFailures。以前这里是 try{...}catch{} —— 一抛就
-                // 「errorCount=5, errors: []」，模型看得到数字却拿不到任何一条，
-                // 还分不清是收集炸了还是本来就没明细。那正好把这个工具的立意废掉。
+                // Collection no longer swallows errors: CollectCompilerMessages catches per-item and records misses in CollectFailures.
+                // Previously try{...}catch{} yielded "errorCount=5, errors: []" — callers saw the count with zero details
+                // and could not tell a collection crash from missing details, defeating the tool's purpose.
                 var collected = CollectCompilerMessages(result.Messages);
                 var raw = collected.Raw;
                 var errs = collected.Errors;
@@ -644,10 +642,10 @@ namespace TiaMcpServer.ModelContextProtocol
 
                 if (collected.CollectFailures.Count > 0)
                 {
-                    // 放进 info 让人/模型直接看见，别只藏在 meta 里。
+                    // Surface in info so humans/models see it directly rather than only buried in meta.
                     info = new List<string>(info);
                     foreach (var f in collected.CollectFailures)
-                        info.Add("State=Information; Description=[诊断收集不完整] " + f);
+                        info.Add("State=Information; Description=[Incomplete diagnostics collection] " + f);
                 }
 
                 return new ResponseCompileDiagnose
@@ -666,8 +664,8 @@ namespace TiaMcpServer.ModelContextProtocol
                         ["success"] = !result.State.ToString().Equals("Error", StringComparison.OrdinalIgnoreCase),
                         ["errorDetailCount"] = errs.Count,
                         ["warningDetailCount"] = warns.Count,
-                        // 明细少于 TIA 报的条数时，调用方需要知道是「收集出了问题」
-                        // 还是「本来就没有明细」—— 这两种以前长得一模一样。
+                        // When collected details are fewer than TIA reported, distinguish "collection failed"
+                        // from "no details provided" — previously these looked identical.
                         ["diagnosticsComplete"] = collected.CollectFailures.Count == 0
                     }
                 };
@@ -692,7 +690,7 @@ namespace TiaMcpServer.ModelContextProtocol
             var suggestions = new List<string>();
             try
             {
-                // ImportBlock 现以 PortalException 报失败；成功即已导入
+                // ImportBlock now signals failure via PortalException; returning means imported
                 Portal.ImportBlock(softwarePath, groupPath, importPath);
 
                 ResponseCompileDiagnose? compile = null;
@@ -718,7 +716,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 导入失败：返回诊断而非抛出（本工具契约是给出修复建议）
+                // Import failed: return diagnostics rather than throwing (this tool's contract is to provide repair advice)
                 suggestions.Add("If groupPath is wrong, retry with empty groupPath for root Program blocks.");
                 return new ResponseRepairAndCompile
                 {

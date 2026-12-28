@@ -147,7 +147,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
         [McpServerTool(Name = "AttachToOpenProject"), Description("[L1][Project]Attach MCP to an already-open TIA Portal project by name (avoids disposed project handles).")]
         public static ResponseMessage AttachToOpenProject(
-            [Description("projectName: name shown in TIA (e.g. '项目1')")] string projectName)
+            [Description("projectName: name shown in TIA (e.g. 'Project1')")] string projectName)
         {
             try
             {

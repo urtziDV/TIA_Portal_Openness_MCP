@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
+using TiaMcpServer.I18n;
 
 namespace TiaMcpServer.ModelContextProtocol
 {
@@ -13,8 +14,9 @@ namespace TiaMcpServer.ModelContextProtocol
 
         public static object TextTarget(IEnumerable items, string? culture)
         {
-            // Omitted culture keeps the existing default. An explicit language must match exactly.
-            var wanted = culture == null ? "zh-CN" : culture.Trim();
+            // Omitted culture prefers the active UI language (es-ES or en-US), falling back to first.
+            // An explicit language must match exactly.
+            var wanted = culture == null ? (Loc.IsSpanish ? "es-ES" : "en-US") : culture.Trim();
             if (wanted.Length == 0) throw new ArgumentException("culture must be a non-empty language tag.");
             object? first = null, match = null;
             foreach (var row in items)

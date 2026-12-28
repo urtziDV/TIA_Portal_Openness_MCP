@@ -1,39 +1,71 @@
 using System;
 using System.Collections.Generic;
+using TiaMcpServer.I18n;
 
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Server-side read-only mode (issue #67). Started with <c>--read-only</c> (or TIA_MCP_READ_ONLY=1),
-    /// the server refuses every call that could change the project, the CPU or the session's open project
-    /// before the tool runs, whichever way the call arrives: listed tool, CallTool, HTTP bridge.
+    /// Two-tier safe-by-default execution policy for the MCP server.
     ///
-    /// The lite/full profile only decides which tools are LISTED; it is not a write protection. Hiding tools
-    /// or asking the agent to behave does not stop another client, or CallTool, from reaching them.
+    /// Tier 0 (read-only, default ON): reads, exports (written to caller path, never modifying
+    /// the project), the export store, and session selection tools (excluding closeForeignProject=true).
     ///
-    /// Allowed: tools ToolSafety classifies read-only (Get/Describe/List/Read/...), exports (they write — and
-    /// overwrite — files at the path the caller gives, never the project itself), the large-response store, and
-    /// the session tools that only
-    /// choose what is open (Connect, ConnectIsolated, AttachToOpenProject, OpenProject, CloseProject,
-    /// Disconnect) — but not their "close the user's project" option. In this mode OpenProject does not upgrade an
-    /// older project and the export tools do not take PLCs offline (both are enforced at their call sites).
-    /// Everything else is refused, including
-    /// compile, save, download, every Set/Import/Delete, the reflection bridges and any tool this table does
-    /// not know (deny by default).
+    /// Tier 1 (offline project writes): requires explicit opt-in via --allow-write or
+    /// TIA_MCP_ALLOW_WRITE=1. Still blocks live PLC download/online mutation tools.
     ///
-    /// Zero dependencies so the offline suite can pin the table.
+    /// Tier 2 (live PLC writes/downloads): DownloadToPlc, GoOnline, SetWatchTableModifyValue,
+    /// and reflection InvokeObject/InvokeService with allowWrite=true require explicit opt-in via
+    /// --allow-plc-download or TIA_MCP_ALLOW_PLC_DOWNLOAD=1.
+    ///
+    /// Hard override: --read-only (or TIA_MCP_READ_ONLY=1) forces strict read-only mode even if
+    /// --allow-write or --allow-plc-download were also supplied.
+    ///
+    /// Zero Siemens/MCP dependencies so the offline test suite can pin every rule.
     /// </summary>
     public static class ReadOnlyPolicy
     {
-        private static bool _cliOn;
+        private static bool _cliForceReadOnly;
+        private static bool _cliAllowWrite;
+        private static bool _cliAllowPlcDownload;
 
-        /// <summary>Applies the CLI --read-only flag. Call before building the host.</summary>
-        public static void EnableFromCli(bool on) { if (on) _cliOn = true; }
+        /// <summary>Backward-compatible CLI setter for --read-only.</summary>
+        public static void EnableFromCli(bool on) { if (on) _cliForceReadOnly = true; }
 
-        public static bool Enabled => _cliOn || IsTrueText(Environment.GetEnvironmentVariable("TIA_MCP_READ_ONLY"));
+        /// <summary>Applies all CLI safety flags. Call before building the MCP host.</summary>
+        public static void Configure(bool forceReadOnly, bool allowWrite, bool allowPlcDownload)
+        {
+            _cliForceReadOnly = forceReadOnly;
+            _cliAllowWrite = allowWrite;
+            _cliAllowPlcDownload = allowPlcDownload;
+        }
 
-        // Only change which project / instance is open, never its content. Their option to close a project
-        // the user opened is refused separately below.
+        public static void ResetForTests()
+        {
+            _cliForceReadOnly = false;
+            _cliAllowWrite = false;
+            _cliAllowPlcDownload = false;
+        }
+
+        public static bool IsForcedReadOnly =>
+            _cliForceReadOnly || IsTrueText(Environment.GetEnvironmentVariable("TIA_MCP_READ_ONLY"));
+
+        public static bool AllowWrite =>
+            !IsForcedReadOnly && (_cliAllowWrite || IsTrueText(Environment.GetEnvironmentVariable("TIA_MCP_ALLOW_WRITE")));
+
+        public static bool AllowPlcDownload =>
+            !IsForcedReadOnly && (_cliAllowPlcDownload || IsTrueText(Environment.GetEnvironmentVariable("TIA_MCP_ALLOW_PLC_DOWNLOAD")));
+
+        /// <summary>True whenever offline project writes are blocked (the safe default).</summary>
+        public static bool Enabled => !AllowWrite;
+
+        /// <summary>Live PLC operations gated behind Tier 2 (--allow-plc-download).</summary>
+        private static readonly HashSet<string> LivePlcWriteTools = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "DownloadToPlc", "GoOnline", "SetWatchTableModifyValue",
+        };
+
+        // Session tools only change which project / instance is open, never its content.
+        // Their option to close a project the user opened is refused separately below.
         private static readonly HashSet<string> SessionTools = new HashSet<string>(StringComparer.Ordinal)
         {
             "Connect", "ConnectIsolated", "AttachToOpenProject", "OpenProject", "CloseProject", "Disconnect",
@@ -44,13 +76,54 @@ namespace TiaMcpServer.ModelContextProtocol
         {
             "Bootstrap",            // environment / connection orientation
             "FindTools",            // roster search
-            "CallTool",             // the target is checked again inside CallTool
+            "CallTool",             // target is checked again inside CallTool
             "SaveExport",           // writes an already-read export into a file
         };
 
+        public static bool IsLivePlcWrite(string? toolName, Func<string, bool?> argBool)
+        {
+            string name = toolName ?? "";
+            if (LivePlcWriteTools.Contains(name)) return true;
+            if ((name == "InvokeObject" || name == "InvokeService") && argBool("allowWrite") == true) return true;
+            return false;
+        }
+
+        /// <summary>Returns the audit tier label: "read-only", "project-write", or "plc-live".</summary>
+        public static string SafetyTier(string? toolName, Func<string, bool?> argBool)
+        {
+            if (IsLivePlcWrite(toolName, argBool)) return "plc-live";
+            if (Refusal(toolName, argBool) == null) return "read-only";
+            return "project-write";
+        }
+
         /// <summary>
-        /// null = allowed; otherwise the refusal text. <paramref name="argBool"/> returns a boolean argument
-        /// of the call, or null when it was not given.
+        /// Runtime gate that enforces the active two-tier flags.
+        /// Returns null if the call is allowed; otherwise a localized refusal message.
+        /// </summary>
+        public static string? Evaluate(string? toolName, Func<string, bool?> argBool)
+        {
+            string name = toolName ?? "";
+
+            // Tier 2: live PLC download / online mutation gate applies even when --allow-write is set.
+            if (IsLivePlcWrite(name, argBool))
+            {
+                if (AllowPlcDownload) return null;
+                if (IsForcedReadOnly)
+                    return RefusedReadOnly(name, Loc.T(
+                        "live PLC operation is blocked while --read-only (or TIA_MCP_READ_ONLY=1) is forced",
+                        "la operación en PLC real está bloqueada mientras --read-only (o TIA_MCP_READ_ONLY=1) esté forzado"));
+                return RefusedPlcLive(name);
+            }
+
+            // Tier 1: offline project writes require explicit --allow-write opt-in.
+            if (AllowWrite) return null;
+
+            return Refusal(name, argBool);
+        }
+
+        /// <summary>
+        /// Pure read-only policy table: null = allowed in read-only mode; otherwise refusal text.
+        /// <paramref name="argBool"/> returns a boolean argument of the call, or null when omitted.
         /// </summary>
         public static string? Refusal(string? toolName, Func<string, bool?> argBool)
         {
@@ -59,26 +132,42 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 // fix defaults to true and adds the Windows user to the Openness group.
                 return argBool("fix") == false ? null
-                    : Refused(name, "it changes Windows group membership unless fix=false is passed");
+                    : RefusedReadOnly(name, Loc.T(
+                        "it changes Windows group membership unless fix=false is passed",
+                        "modifica la pertenencia a grupos de Windows salvo que se pase fix=false"));
             }
             if (SessionTools.Contains(name))
             {
                 return argBool("closeForeignProject") == true
-                    ? Refused(name, "closeForeignProject=true would close a project the user opened")
+                    ? RefusedReadOnly(name, Loc.T(
+                        "closeForeignProject=true would close a project the user opened",
+                        "closeForeignProject=true cerraría un proyecto abierto por el usuario"))
                     : null;
             }
             if (ExtraAllowed.Contains(name)) return null;
             if (IsExport(name)) return null;
             if (ToolSafety.Classify(name).ReadOnly) return null;
-            return Refused(name, "it is not on the read-only list (project changes, compile, save, download, online writes and unknown tools are refused)");
+            return RefusedReadOnly(name, Loc.T(
+                "it is not on the read-only list (project changes, compile, save, download, online writes and unknown tools are refused)",
+                "no está en la lista de solo lectura (cambios de proyecto, compilación, guardado, descarga, escrituras online y herramientas desconocidas se rechazan)"));
         }
 
         private static bool IsExport(string name)
             => name.Length > "Export".Length && name.StartsWith("Export", StringComparison.Ordinal) && char.IsUpper(name["Export".Length]);
 
-        private static string Refused(string name, string why)
-            => $"READ-ONLY MODE: '{name}' was refused because {why}. Nothing was executed. "
-             + "The server was started with --read-only (or TIA_MCP_READ_ONLY=1); restart it without that to make changes.";
+        private static string RefusedReadOnly(string name, string why)
+            => Loc.T(
+                $"READ-ONLY MODE: '{name}' was refused because {why}. Nothing was executed. " +
+                "Safe read-only mode is enabled by default; pass --allow-write (or TIA_MCP_ALLOW_WRITE=1) for offline project changes, and remove --read-only / TIA_MCP_READ_ONLY=1 if set.",
+                $"MODO SOLO LECTURA: '{name}' fue rechazada porque {why}. No se ejecutó nada. " +
+                "El modo seguro de solo lectura está activo por defecto; pasa --allow-write (o TIA_MCP_ALLOW_WRITE=1) para cambios en proyecto offline y quita --read-only / TIA_MCP_READ_ONLY=1 si está activo.");
+
+        private static string RefusedPlcLive(string name)
+            => Loc.T(
+                $"PLC SAFETY LOCK: '{name}' was refused because live PLC download/online modification is disabled by default. Nothing was executed. " +
+                "Restart the server with --allow-plc-download (or TIA_MCP_ALLOW_PLC_DOWNLOAD=1) only after verifying on a test PLC.",
+                $"BLOQUEO DE SEGURIDAD PLC: '{name}' fue rechazada porque la descarga/modificación online en PLC real está desactivada por defecto. No se ejecutó nada. " +
+                "Reinicia el servidor con --allow-plc-download (o TIA_MCP_ALLOW_PLC_DOWNLOAD=1) solo tras verificarlo en un PLC de pruebas.");
 
         private static bool IsTrueText(string? s)
         {

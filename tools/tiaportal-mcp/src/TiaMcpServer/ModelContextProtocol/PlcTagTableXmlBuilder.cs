@@ -11,19 +11,19 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// PLC 变量表 XML 构造器。
-    /// 目标是把“手拼 XML”收敛为可复用、可验证的结构化生成能力。
+    /// PLC tag table XML builder.
+    /// Replaces ad-hoc XML concatenation with reusable, validated structured generation.
     /// </summary>
     public static class PlcTagTableXmlBuilder
     {
         public static XDocument BuildDocument(string tableName, IEnumerable<PlcTagDefinition> tags)
         {
             if (string.IsNullOrWhiteSpace(tableName))
-                throw new ArgumentException("变量表名称不能为空。", nameof(tableName));
+                throw new ArgumentException("Tag table name cannot be empty.", nameof(tableName));
 
             var normalizedTags = tags?.ToList() ?? throw new ArgumentNullException(nameof(tags));
             if (normalizedTags.Count == 0)
-                throw new ArgumentException("变量表至少需要 1 个变量。", nameof(tags));
+                throw new ArgumentException("Tag table requires at least 1 tag.", nameof(tags));
 
             ValidateTags(normalizedTags);
 
@@ -86,8 +86,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["generatedPath"] = generatedPath,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线生成和解析 XML，不连接 TIA Portal，不导入 PLC 变量表。",
-                    ["write"] = "只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。"
+                    ["tia"] = "Offline XML generation and parsing; does not connect to TIA Portal or import PLC tag tables.",
+                    ["write"] = "Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages."
                 },
                 ["golden"] = golden,
                 ["generated"] = generated,
@@ -120,7 +120,7 @@ namespace TiaMcpServer.ModelContextProtocol
             if (!File.Exists(path))
             {
                 root["ok"] = false;
-                root["error"] = "文件不存在。";
+                root["error"] = "File does not exist.";
                 return root;
             }
 
@@ -191,8 +191,8 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线生成和解析 XML，不连接 TIA Portal，不导入 PLC 变量表。");
-            md.AppendLine("- 只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。");
+            md.AppendLine("- Offline XML generation and parsing; does not connect to TIA Portal or import PLC tag tables.");
+            md.AppendLine("- Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);
@@ -219,18 +219,18 @@ namespace TiaMcpServer.ModelContextProtocol
                 .Select(x => x.Key)
                 .ToArray();
             if (duplicates.Length > 0)
-                throw new ArgumentException("PLC 变量名重复: " + string.Join(", ", duplicates));
+                throw new ArgumentException("Duplicate PLC tag names: " + string.Join(", ", duplicates));
 
             foreach (var tag in tags)
             {
                 if (string.IsNullOrWhiteSpace(tag.Name))
-                    throw new ArgumentException("PLC 变量名不能为空。");
+                    throw new ArgumentException("PLC tag name cannot be empty.");
                 if (string.IsNullOrWhiteSpace(tag.DataTypeName))
-                    throw new ArgumentException("PLC 变量数据类型不能为空: " + tag.Name);
+                    throw new ArgumentException("PLC tag data type cannot be empty: " + tag.Name);
                 if (string.IsNullOrWhiteSpace(tag.LogicalAddress))
-                    throw new ArgumentException("PLC 变量地址不能为空: " + tag.Name);
+                    throw new ArgumentException("PLC tag address cannot be empty: " + tag.Name);
                 if (!tag.LogicalAddress.StartsWith("%", StringComparison.Ordinal))
-                    throw new ArgumentException("PLC 变量地址必须使用 TIA 绝对地址格式，例如 %I0.0、%Q0.0: " + tag.Name);
+                    throw new ArgumentException("PLC tag address must use TIA absolute address format, e.g. %I0.0 or %Q0.0: " + tag.Name);
             }
         }
 

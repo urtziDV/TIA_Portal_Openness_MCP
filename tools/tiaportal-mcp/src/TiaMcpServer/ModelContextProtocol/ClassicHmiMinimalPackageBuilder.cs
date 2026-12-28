@@ -11,8 +11,8 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Classic/Basic HMI 最小离线包构建器。
-    /// 组合画面 XML 与变量表 XML，并在离线阶段检查控件引用的 HMI tag 是否已声明。
+    /// Minimal offline package builder for Classic/Basic HMI.
+    /// Combines screen XML and tag table XML, and checks offline whether HMI tags referenced by controls are declared.
     /// </summary>
     public static class ClassicHmiMinimalPackageBuilder
     {
@@ -110,8 +110,8 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         /// <summary>
-        /// 离线校验已写出的 Classic/Basic HMI 最小文件包。
-        /// 这个步骤用于交付前自检：只读取 manifest/XML，不连接 TIA，也不修改工程。
+        /// Validate a written Classic/Basic HMI minimal file package offline.
+        /// Pre-delivery self-check: only reads manifest/XML, does not connect to TIA, and does not modify any project.
         /// </summary>
         public static JsonObject ValidateFiles(string path)
         {
@@ -195,8 +195,8 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         /// <summary>
-        /// 离线校验 Classic/Basic HMI 文件包与 PLC 符号清单是否同步。
-        /// PLC 符号清单可来自临时工程读回、导出报告或调用方整理的白名单；这里不猜 PLC 变量。
+        /// Validate offline whether a Classic/Basic HMI file package is synced with a PLC symbol manifest.
+        /// The PLC symbol manifest may come from temporary-project readback, export reports, or a caller-provided allowlist; PLC tags are never guessed here.
         /// </summary>
         public static JsonObject ValidateFilesWithPlcSymbols(string path, string plcSymbolsJson)
         {
@@ -264,9 +264,9 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["baseFileValidationOk"] = fileValidation["ok"]?.GetValue<bool>() == true,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线 PLC-HMI 同步校验：不连接 TIA Portal，不打开工程，不导入 HMI 文件。",
-                    ["write"] = "只读取 HMI 文件包和调用方提供的 PLC 符号清单，不修改工程、reference 或交付包。",
-                    ["binding"] = "要求 HMI tag table 中的 ControllerTag/PlcTag 精确存在于 PLC 符号清单；缺失即阻止继续导入真实工程。"
+                    ["tia"] = "Offline PLC-HMI sync validation: does not connect to TIA Portal, open a project, or import HMI files.",
+                    ["write"] = "Reads only the HMI package and caller-provided PLC symbol manifest; does not modify any project, reference, or delivery package.",
+                    ["binding"] = "Requires every ControllerTag/PlcTag in the HMI tag table to exist exactly in the PLC symbol manifest; any missing symbol blocks import into a real project."
                 },
                 ["declaredHmiTagCount"] = fileValidation["declaredTagCount"]?.GetValue<int>() ?? 0,
                 ["referencedHmiTagCount"] = fileValidation["referencedTagCount"]?.GetValue<int>() ?? 0,
@@ -287,8 +287,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["errors"] = errors,
                 ["warnings"] = warnings,
                 ["nextValidation"] = errors.Count == 0
-                    ? "PLC-HMI 离线同步自检通过。下一步仍需导入临时工程，读回 HMI tags 的 ControllerTag，并编译诊断。"
-                    : "先补齐 PLC 符号或修正 HMI 变量表绑定，不要导入真实工程。"
+                    ? "PLC-HMI offline sync check passed. Next step: import into a temporary project, read back HMI tags' ControllerTag, and compile/diagnose."
+                    : "Fill in missing PLC symbols or fix HMI tag table bindings first; do not import into a real project."
             };
         }
 
@@ -395,9 +395,9 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["ok"] = errors.Count == 0,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线文件包校验：不连接 TIA Portal，不打开工程，不执行导入。",
-                    ["write"] = "只读取 manifest/XML 文件，不修改工程、reference 或交付包。",
-                    ["binding"] = "校验 HMI 控件/事件引用的 HMI tag 是否在变量表 XML 中声明；PLC 侧真实符号仍需临时工程导入读回确认。"
+                    ["tia"] = "Offline file package validation: does not connect to TIA Portal, open a project, or import.",
+                    ["write"] = "Reads only manifest/XML files; does not modify any project, reference, or delivery package.",
+                    ["binding"] = "Checks whether HMI tags referenced by HMI controls/events are declared in the tag table XML; real PLC symbols still require temporary-project import and readback."
                 },
                 ["fileChecks"] = new JsonObject
                 {
@@ -418,8 +418,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["errors"] = errors,
                 ["warnings"] = warnings,
                 ["nextValidation"] = errors.Count == 0
-                    ? "文件包离线自检通过。下一步仍需导入临时 Classic/Basic HMI 工程，读回 tags/items/bindings/events 并编译诊断。"
-                    : "先修复 manifest、XML 或 HMI tag 引用问题，不要导入真实工程。"
+                    ? "Offline package self-check passed. Next step: import into a temporary Classic/Basic HMI project, read back tags/items/bindings/events, and compile/diagnose."
+                    : "Fix manifest, XML, or HMI tag reference issues first; do not import into a real project."
             };
         }
 

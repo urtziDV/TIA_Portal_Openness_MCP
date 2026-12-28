@@ -899,8 +899,8 @@ END_DATA_BLOCK
                         McpServer.EnsureUnifiedHmiButtonEventHandler("HMI_RT_1", screenName, buttonName, eventType);
                         McpServer.SetUnifiedHmiButtonEventScriptCode("HMI_RT_1", screenName, buttonName, eventType, scriptCode, "", false);
                         var readback = McpServer.DescribeUnifiedHmiButtonEventScript("HMI_RT_1", screenName, buttonName, eventType, 80);
-                        // 证据接到判据上：回读拿到成员才算事件真的挂上了。
-                        // 只看 Message 不算数 —— 失败路径（Project is null / 找不到 handler）同样带 Message，成员却是空的。
+                        // Tie pass criteria to hard evidence: event counts as attached only when readback returns members.
+                        // Message alone is insufficient — failure paths also return a Message with empty members.
                         if (readback.Members?.Any() ?? false)
                         {
                             result["eventReadbacks"] = (int)result["eventReadbacks"]! + 1;
@@ -1036,10 +1036,10 @@ END_DATA_BLOCK
             return 0;
         }
 
-        // 绑定判据：BindUnifiedHmiTagDynamization "没抛异常" 不等于绑上了。
-        // Portal 侧 RunHmiStepTool 把异常吞成 Meta["success"]=false + Meta["error"]；而属性名不被控件接受时
-        // 连异常都没有，只在 Meta["setTag"]=false 里如实报出来。所以硬证据是 Meta 的 success + setTag 两个字段。
-        // 返回 null = 确实挂上了；返回字符串 = 没挂上（或没能验证）的原因，附上实际读到的内容。
+        // Binding criterion: BindUnifiedHmiTagDynamization not throwing does not prove the binding took effect.
+        // RunHmiStepTool converts exceptions into Meta["success"]=false + Meta["error"], and unsupported properties
+        // don't throw at all (reported via Meta["setTag"]=false). Hard evidence is both Meta success and setTag.
+        // Returns null when truly bound; otherwise returns the failure/unverified reason with readback details.
         private static string? DescribeHmiTagBindingFailure(ResponseMessage? bind, ResponseObjectDescribe? readback)
         {
             var meta = bind?.Meta;
@@ -1067,7 +1067,7 @@ END_DATA_BLOCK
                 return "Tag property was not accepted by the control [" + evidence + "]";
             }
 
-            // 回读读不回来既不算绑定失败也不算成功：显式标 UNVERIFIED，不许静默吞掉当成功。
+            // Unreadable readback is neither confirmed bound nor failed: mark UNVERIFIED explicitly instead of swallowing.
             if (readback?.Members == null || !readback.Members.Any())
             {
                 return "UNVERIFIED: screen item readback returned no members (" + (readback?.Message ?? "no readback result") + ") [" + evidence + "]";
@@ -1415,8 +1415,8 @@ END_DATA_BLOCK
                     McpServer.EnsureUnifiedHmiButtonEventHandler("HMI_RT_1", screenName, buttonName, eventType);
                     McpServer.SetUnifiedHmiButtonEventScriptCode("HMI_RT_1", screenName, buttonName, eventType, scriptCode, "", false);
                     var readback = McpServer.DescribeUnifiedHmiButtonEventScript("HMI_RT_1", screenName, buttonName, eventType, 80);
-                    // 证据接到判据上：回读拿到成员才算事件真的挂上了。
-                    // 只看 Message 不算数 —— 失败路径（Project is null / 找不到 handler）同样带 Message，成员却是空的。
+                    // Tie pass criteria to hard evidence: event counts as attached only when readback returns members.
+                    // Message alone is insufficient — failure paths also return a Message with empty members.
                     if (readback.Members?.Any() ?? false)
                     {
                         result["eventReadbacks"] = (int)result["eventReadbacks"]! + 1;
@@ -1482,7 +1482,7 @@ END_DATA_BLOCK
                 tag["MappingSource"] = mappedTag["MappingSource"]?.ToString() ?? "";
                 tag["DeterministicRule"] = mappedTag["DeterministicRule"]?.ToString() ?? "";
                 tag["RuleEvidence"] = mappedTag["RuleEvidence"]?.ToString() ?? "";
-                tag["Comment"] = "中文说明：此变量来自显式映射文件，已先通过离线 PLC 导出符号预检。";
+                tag["Comment"] = "Note: This tag comes from the explicit mapping file and passed offline PLC exported symbol pre-check.";
             }
             File.WriteAllText(outputPath, root.ToJsonString(new System.Text.Json.JsonSerializerOptions
             {

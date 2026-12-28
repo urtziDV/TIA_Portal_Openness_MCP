@@ -38,10 +38,10 @@ namespace TiaMcpServer.ModelContextProtocol
                 var lang = unit.Descendants("ProgrammingLanguage").FirstOrDefault()?.Value?.Trim() ?? "?";
                 var title = FirstMultilingual(unit, "Title");
                 var comment = FirstMultilingual(unit, "Comment");
-                sb.Append($"── 程序段 {netNo}");
+                sb.Append($"── Network {netNo}");
                 if (!string.IsNullOrWhiteSpace(title)) sb.Append($" · {title}");
                 sb.Append($"  [{lang}]\n");
-                if (!string.IsNullOrWhiteSpace(comment)) sb.Append($"   注释: {comment}\n");
+                if (!string.IsNullOrWhiteSpace(comment)) sb.Append($"   Comment: {comment}\n");
 
                 var flg = unit.Descendants("FlgNet").FirstOrDefault();
                 if (flg != null && (lang.Equals("LAD", StringComparison.OrdinalIgnoreCase) || lang.Equals("FBD", StringComparison.OrdinalIgnoreCase)))
@@ -52,12 +52,12 @@ namespace TiaMcpServer.ModelContextProtocol
                 {
                     var text = RenderStructuredText(unit);
                     sb.Append(string.IsNullOrWhiteSpace(text)
-                        ? "   (无代码或纯声明)\n"
+                        ? "   (no code or declarations only)\n"
                         : IndentBlock(text, "   "));
                 }
                 else
                 {
-                    sb.Append("   (无 FlgNet / 不支持的语言)\n");
+                    sb.Append("   (no FlgNet / unsupported language)\n");
                 }
                 sb.Append('\n');
             }
@@ -97,7 +97,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
 
             // Wires: bind operands (Access -> part.pin) and build flow edges (srcPart.out -> dstPart.in).
-            // dstKey "(uid,pin)" -> source描述 (RAIL or "uid:pin")
+            // dstKey "(uid,pin)" -> source description (RAIL or "uid:pin")
             var flowSource = new Dictionary<string, string>();
             foreach (var wire in flg.Descendants("Wires").Elements("Wire"))
             {
@@ -126,7 +126,7 @@ namespace TiaMcpServer.ModelContextProtocol
                                 // NO contact: passes when operand true; NC (Negated): passes when operand false.
                                 bool alwaysOpen = (!pt.Negated && falsy) || (pt.Negated && truthy);
                                 bool alwaysClosed = (!pt.Negated && truthy) || (pt.Negated && falsy);
-                                text += alwaysOpen ? " ⟨恒断·禁用本行⟩" : alwaysClosed ? " ⟨恒通⟩" : " ⟨常量触点⟩";
+                                text += alwaysOpen ? " ⟨ALWAYS-OPEN·rung disabled⟩" : alwaysClosed ? " ⟨ALWAYS-CLOSED⟩" : " ⟨CONST contact⟩";
                             }
                             pt.Operands[pin] = text;
                         }
@@ -158,7 +158,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 // Fallback: just list the parts + operands so nothing is opaque.
                 foreach (var p in parts.Values)
                     sb.Append($"   · {p.Name}{FormatOperands(p)}\n");
-                return sb.Length == 0 ? "   (空网络)\n" : sb.ToString();
+                return sb.Length == 0 ? "   (empty network)\n" : sb.ToString();
             }
 
             var guard = new HashSet<string>();
@@ -170,13 +170,13 @@ namespace TiaMcpServer.ModelContextProtocol
                     string expr = flowSource.TryGetValue(inKey, out var src) ? TraceChain(src, parts, flowSource, guard) : "?";
                     string coil = CoilGlyph(outp.Name);
                     string operand = outp.Operands.TryGetValue("operand", out var o) ? o : "?";
-                    sb.Append($"   {operand} {coil}  ⇐  {(string.IsNullOrEmpty(expr) ? "RAIL(恒通)" : expr)}\n");
+                    sb.Append($"   {operand} {coil}  ⇐  {(string.IsNullOrEmpty(expr) ? "RAIL(always on)" : expr)}\n");
                 }
                 else // writing box (MOVE etc.) driven by EN
                 {
                     string enKey = outp.UId + ":en";
                     string en = flowSource.TryGetValue(enKey, out var src) ? TraceChain(src, parts, flowSource, guard) : "";
-                    sb.Append($"   当 [{(string.IsNullOrEmpty(en) ? "RAIL(恒通)" : en)}] 时: {DescribeBox(outp)}\n");
+                    sb.Append($"   when [{(string.IsNullOrEmpty(en) ? "RAIL(always on)" : en)}]: {DescribeBox(outp)}\n");
                 }
             }
             return sb.ToString();
@@ -264,7 +264,7 @@ namespace TiaMcpServer.ModelContextProtocol
             var ops = FormatOperands(p);
             // timers commonly produce power at Q; note it
             if (p.Name is "TP" or "TON" or "TOF" or "TONR") return $"{name}{ops}.Q";
-            if (p.Name is "PBox" or "NBox" or "P_TRIG" or "N_TRIG" or "Coil_P" or "Coil_N") return $"{name}{ops}(边沿)";
+            if (p.Name is "PBox" or "NBox" or "P_TRIG" or "N_TRIG" or "Coil_P" or "Coil_N") return $"{name}{ops}(edge)";
             return $"{name}{ops}";
         }
 
@@ -277,8 +277,8 @@ namespace TiaMcpServer.ModelContextProtocol
             return string.IsNullOrEmpty(s) ? "" : $"({s})";
         }
 
-        // 操作数与 SCL 正文的读法只有一份实现（SimaticMlText）。原来这里用 Descendants 拼所有后代分量：
-        // 数组下标吞掉符号名、调用与形参整体丢失、引号包住整条路径（issue #42）。
+        // Single shared implementation for reading operands and SCL bodies (SimaticMlText). Previously Descendants concatenated all nested components:
+        // array subscripts swallowed symbol names, calls and arguments disappeared, and quotes wrapped the entire path (issue #42).
         private static (string text, bool literal) ReadAccess(XElement acc) => SimaticMlText.ReadAccess(acc);
 
         // ---- StructuredText (SCL/STL) ----

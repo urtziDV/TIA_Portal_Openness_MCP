@@ -11,8 +11,9 @@ using System.Linq;
 namespace TiaMcpServer.Siemens
 {
     /// <summary>
-    /// Partial：V21 硬件层建 PLC↔HMI 连接（经典面板也能建，Unified 建出集成连接）。
-    /// 真机事实在 <see cref="HmiConnectionSpec"/> 顶部第 1 条。
+    /// Partial: creates PLC-to-HMI connections on the V21 hardware layer (also works for classic panels;
+    /// creates an integrated connection for Unified panels).
+    /// Real-hardware facts are documented in item 1 at the top of <see cref="HmiConnectionSpec"/>.
     /// </summary>
     public partial class Portal
     {
@@ -20,16 +21,17 @@ namespace TiaMcpServer.Siemens
         {
             public bool Created;
             public object? Connection;
-            /// <summary>没建成的原因；建成了但改名失败也写这里。</summary>
+            /// <summary>Reason creation failed; also populated if creation succeeded but renaming failed.</summary>
             public string? Error;
             public string Readback = string.Empty;
         }
 
 #if !TIA_V20
         /// <summary>
-        /// owner = HMI 软件所在的运行系统项（真机：设备根、IE_CP、接口、端口都给得出 CommunicationManagement，
-        /// 但只有运行系统项 Create 得成）；partnerTarget = PLC 软件所在的 CPU 项；两个 Node = 同一子网上的以太网节点。
-        /// 不抛：失败原因进 Error。
+        /// owner = runtime DeviceItem hosting the HMI software (on real hardware: device root, IE_CP, interface,
+        /// and port all expose CommunicationManagement, but only the runtime item succeeds in Create);
+        /// partnerTarget = CPU DeviceItem hosting the PLC software; both Nodes = Ethernet nodes on the same subnet.
+        /// Does not throw: failure reason is placed in Error.
         /// </summary>
         internal HwConnectionAttempt TryCreateHardwareHmiConnection(string hmiSoftwarePath, string plcName, string connectionName)
         {
@@ -63,7 +65,7 @@ namespace TiaMcpServer.Siemens
             return a;
         }
 
-        /// <summary>HMI 运行系统项上按 LocalConnectionName 找硬件层连接（经典面板走这条，也认博途界面里建的）。</summary>
+        /// <summary>Finds a hardware-layer connection on the HMI runtime item by LocalConnectionName (classic panels use this path; also finds connections created in the TIA Portal UI).</summary>
         internal HmiConnection? FindHardwareHmiConnection(string hmiSoftwarePath, string connectionName, out List<string> allNames)
         {
             allNames = new List<string>();
@@ -86,7 +88,7 @@ namespace TiaMcpServer.Siemens
             return $"LocalConnectionName={c.LocalConnectionName}; IsValid={valid ?? "<unreadable>"}; LocalAddress={c.LocalAddress}; PartnerAddress={c.PartnerAddress}";
         }
 
-        /// <summary>设备上所有工业以太网节点（按 IP 去重：一个网口 FindNetworkNodes 会因端口子项回好几条）。</summary>
+        /// <summary>All Industrial Ethernet nodes on the device (deduplicated by IP: FindNetworkNodes may return multiple entries per interface due to port sub-items).</summary>
         private static List<(Node Node, HmiConnectionSpec.NodeInfo Info)> IeNodesOfDevice(DeviceItem anyItem)
         {
             object? cur = anyItem;
@@ -109,7 +111,7 @@ namespace TiaMcpServer.Siemens
             return list;
         }
 
-        /// <summary>经典面板（HmiTarget）：只走硬件层；建不成如实报因，不退回（经典没有软件层 Create）。</summary>
+        /// <summary>Classic panels (HmiTarget): hardware layer only; reports the actual failure without falling back (classic panels have no software-layer Create).</summary>
         private ModelContextProtocol.ResponseObjectDescribe EnsureClassicHmiConnection(string hmiSoftwarePath, string connectionName, string plcName)
         {
             var conn = FindHardwareHmiConnection(hmiSoftwarePath, connectionName, out var names);

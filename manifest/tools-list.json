@@ -604,7 +604,7 @@
         "dbNumber",
         "groupPath"
       ],
-      "description": "[L2][PLC-Software] Create a single-instance DB (背景 DB) for an existing FB directly - no XML, no dummy call. dbName defaults to '<FB>_DB'; dbNumber 0 = auto; groupPath = existing block group. Read back incl. InstanceOfName (Data.verified). Then call the FB with it, CompileAndDiagnosePlc and SaveProject."
+      "description": "[L2][PLC-Software] Create a single-instance DB (instance DB) for an existing FB directly - no XML, no dummy call. dbName defaults to '<FB>_DB'; dbNumber 0 = auto; groupPath = existing block group. Read back incl. InstanceOfName (Data.verified). Then call the FB with it, CompileAndDiagnosePlc and SaveProject."
     },
     {
       "name": "CreatePlcBlockGroup",
@@ -616,7 +616,7 @@
         "softwarePath",
         "groupPath"
       ],
-      "description": "[L2][PLC-Software] Create a (nested) program-block group/folder, creating any missing parent groups along the path. Idempotent — returns ok if the group already exists. groupPath uses '/' separators relative to 'Program blocks' root, e.g. 'DemoGroup/手动意图'. Requires: Connect + OpenProject. Use this to set up the 手动/手自动接口/自动 layer folders, then MoveBlockToGroup to organize blocks into them."
+      "description": "[L2][PLC-Software] Create a (nested) program-block group/folder, creating any missing parent groups along the path. Idempotent — returns ok if the group already exists. groupPath uses '/' separators relative to 'Program blocks' root, e.g. 'DemoGroup/ManualIntent'. Requires: Connect + OpenProject. Use this to set up the Manual / AutoManualInterface / Auto layer folders, then MoveBlockToGroup to organize blocks into them."
     },
     {
       "name": "CreatePlcTagTable",
@@ -629,7 +629,7 @@
         "tagTableName",
         "groupPath"
       ],
-      "description": "[L2][PLC-Software] Create one EMPTY PLC tag table (变量表), optionally inside an existing tag-table group. Names are unique per PLC; a clash is refused. Then fill it tag by tag with SetPlcTag (tagTableName = this table), or import a whole table with ImportPlcTagTable. Requires: Connect + OpenProject (or AttachToOpenProject). Afterwards SaveProject."
+      "description": "[L2][PLC-Software] Create one EMPTY PLC tag table, optionally inside an existing tag-table group. Names are unique per PLC; a clash is refused. Then fill it tag by tag with SetPlcTag (tagTableName = this table), or import a whole table with ImportPlcTagTable. Requires: Connect + OpenProject (or AttachToOpenProject). Afterwards SaveProject."
     },
     {
       "name": "CreatePlcWatchTable",
@@ -642,7 +642,7 @@
         "watchTableName",
         "groupPath"
       ],
-      "description": "[L2][PLC-Software] Create one EMPTY watch table (监控表), optionally inside an existing watch-table group. A name clash is refused. Entries with a modify value go in with SetWatchTableModifyValue; plain monitor rows are added in the TIA UI. Requires: Connect + OpenProject (or AttachToOpenProject). Afterwards SaveProject."
+      "description": "[L2][PLC-Software] Create one EMPTY watch table, optionally inside an existing watch-table group. A name clash is refused. Entries with a modify value go in with SetWatchTableModifyValue; plain monitor rows are added in the TIA UI. Requires: Connect + OpenProject (or AttachToOpenProject). Afterwards SaveProject."
     },
     {
       "name": "CreateProject",
@@ -780,7 +780,7 @@
         "softwarePath",
         "blockPath"
       ],
-      "description": "[L1][PLC-Software] Read a block's LOGIC as READABLE TEXT — the fast, accurate way to analyze LADDER (LAD) without hand-parsing FlgNet XML. For each LAD network it reconstructs the power flow as a boolean-ish expression (series = ' · ', parallel = ' + '), shows coils ( )/(S)/(R), MOVE/compare/timer boxes with their operands, and — critically — FLAGS any contact whose operand is a LITERAL CONSTANT with '⟨常量⟩' (a normally-open contact wired to FALSE silently disables its whole rung; this is nearly impossible to spot by eye). SCL/STL networks are rendered inline as code. Use this to understand or review LAD logic before editing. Requires: Connect + OpenProject + the block consistent (compile first if IsConsistent=false; export does not work in online mode — GoOffline first). blockPath must be fully qualified 'Group/Subgroup/Name' from GetSoftwareTree."
+      "description": "[L1][PLC-Software] Read a block's LOGIC as READABLE TEXT — the fast, accurate way to analyze LADDER (LAD) without hand-parsing FlgNet XML. For each LAD network it reconstructs the power flow as a boolean-ish expression (series = ' · ', parallel = ' + '), shows coils ( )/(S)/(R), MOVE/compare/timer boxes with their operands, and — critically — FLAGS any contact whose operand is a LITERAL CONSTANT with '⟨CONST⟩' (a normally-open contact wired to FALSE silently disables its whole rung; this is nearly impossible to spot by eye). SCL/STL networks are rendered inline as code. Use this to understand or review LAD logic before editing. Requires: Connect + OpenProject + the block consistent (compile first if IsConsistent=false; export does not work in online mode — GoOffline first). blockPath must be fully qualified 'Group/Subgroup/Name' from GetSoftwareTree."
     },
     {
       "name": "DescribeHmiScreen",
@@ -1133,7 +1133,7 @@
         "hmiSoftwarePath",
         "tagTableName"
       ],
-      "description": "[L2][HMI-Unified] Create or verify a Unified HMI tag table exists. Requires: Connect + OpenProject + Unified HMI. Idempotent. Create tag tables before adding tags with EnsureUnifiedHmiTag. Default tag table name is '默认变量表'."
+      "description": "[L2][HMI-Unified] Create or verify a Unified HMI tag table exists. Requires: Connect + OpenProject + Unified HMI. Idempotent. Create tag tables before adding tags with EnsureUnifiedHmiTag. Default tag table name is 'Default tag table'."
     },
     {
       "name": "ExportAlarmClasses",
@@ -1414,7 +1414,7 @@
         "query",
         "limit"
       ],
-      "description": "[L0][Meta] Search the FULL tool roster, including tools not listed in this session. By default the server lists only a core 'lite' roster so the tool list stays small and every host can load it; everything else is reached through this tool plus CallTool. USE THIS whenever the visible tools do not cover what you need, before concluding the server cannot do something. Search by name or English/Chinese keywords, e.g. 'watch table', 'HMI screen', '交叉引用', '读取优化DB', '按钮事件'. Returns each match's exact name, parameter signature with defaults, and full description; then invoke it with CallTool."
+      "description": "[L0][Meta] Search the FULL tool roster, including tools not listed in this session. By default the server lists only a core 'lite' roster so the tool list stays small and every host can load it; everything else is reached through this tool plus CallTool. USE THIS whenever the visible tools do not cover what you need, before concluding the server cannot do something. Search by name or English/Spanish keywords, e.g. 'watch table', 'HMI screen', 'referencias cruzadas', 'leer DB optimizado', 'evento de botón'. Returns each match's exact name, parameter signature with defaults, and full description; then invoke it with CallTool."
     },
     {
       "name": "GenerateAcceptanceReport",
@@ -2738,7 +2738,7 @@
         "workspaceRoot",
         "reportDirectory"
       ],
-      "description": "[L2][Validation]Offline-only strict audit for docs/TIA_MCP_常见操作全覆盖方案_V2_二次优化计划.md. It reports verified hard-gate percentage and blocks 100% claims when real TIA/online evidence is missing."
+      "description": "[L2][Validation] Offline-only strict audit for the legacy V2 common-operations coverage plan. It reports verified hard-gate percentage and blocks 100% claims when real TIA/online evidence is missing."
     },
     {
       "name": "SamplePlcLiveValuesS7",
@@ -3059,7 +3059,7 @@
         "sclContent",
         "outputPath"
       ],
-      "description": "[L1][PLC-Software][Offline] Write SCL source text to a local .scl external-source file (UTF-8 WITH BOM, so Chinese comments are not imported as mojibake/乱码). This tool does NOT connect to TIA Portal and does NOT import anything — it only writes the file to disk and returns the path plus manual-import instructions. Use it as the robust fallback when XML block import is rejected (e.g. a TIA V20 portal rejecting V21 SimaticML tokens: 'Cannot create SW.Blocks.CompileUnit... token not supported'): the user imports the .scl manually in TIA via project tree → 'External source files' → 'Add new external file', then right-clicks the source → 'Generate blocks from source'. The sclContent must be a complete source, e.g. FUNCTION_BLOCK \"Name\" ... END_FUNCTION_BLOCK."
+      "description": "[L1][PLC-Software][Offline] Write SCL source text to a local .scl external-source file (UTF-8 WITH BOM, so non-ASCII comments are not imported as mojibake). This tool does NOT connect to TIA Portal and does NOT import anything — it only writes the file to disk and returns the path plus manual-import instructions. Use it as the robust fallback when XML block import is rejected (e.g. a TIA V20 portal rejecting V21 SimaticML tokens: 'Cannot create SW.Blocks.CompileUnit... token not supported'): the user imports the .scl manually in TIA via project tree → 'External source files' → 'Add new external file', then right-clicks the source → 'Generate blocks from source'. The sclContent must be a complete source, e.g. FUNCTION_BLOCK \"Name\" ... END_FUNCTION_BLOCK."
     }
   ]
 }

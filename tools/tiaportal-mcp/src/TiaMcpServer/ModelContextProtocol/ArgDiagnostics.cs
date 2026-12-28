@@ -6,28 +6,28 @@ using System.Text;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 把「参数写错了」变成一句能照着改的话。
+    /// Turns "wrong argument name" into an actionable message showing how to fix it.
     ///
-    /// WHY：用错的参数名调用一个已注册工具，调用方拿到的全部信息就是
-    /// "An error occurred invoking 'GetSoftwareTree'." —— 没说少了谁、没说正确的名字叫什么。
-    /// SDK 在参数绑定阶段就失败了，工具方法体根本没执行，所以写在方法内部的任何校验都来不及。
-    /// 对 AI 客户端而言这等于什么都没说，只能反复试错猜参数名。
+    /// WHY: calling a registered tool with the wrong parameter name only returns
+    /// "An error occurred invoking 'GetSoftwareTree'." — without saying which argument is missing or what the valid name is.
+    /// The SDK fails during parameter binding, before the tool body ever runs, so validation inside the method never executes.
+    /// For an AI client that says nothing, forcing repeated trial-and-error guessing of parameter names.
     ///
-    /// 同时报告**会被静默丢弃**的参数：调用方以为某个选项生效了、实际被无声忽略，
-    /// 比直接拒绝这次调用更危险。
+    /// Also reports parameters that would be **silently dropped**: thinking an option took effect when it was ignored
+    /// is more dangerous than rejecting the call outright.
     ///
-    /// 刻意做成零依赖（不引 MCP 类型、不做 I/O），这样不起服务器也能单测。
+    /// Intentionally zero-dependency (no MCP types, no I/O) so it can be unit-tested without starting the server.
     /// </summary>
     public static class ArgDiagnostics
     {
         /// <summary>
-        /// 没什么可抱怨的就返回 ""；否则返回一句话，说清问题 + 正确签名。
+        /// Returns "" when there is nothing to complain about; otherwise returns a sentence stating the problem + correct signature.
         /// </summary>
-        /// <param name="known">工具接受的全部参数名。空 = 「schema 读不出来」，此时这层完全让路
-        /// —— 判不了的调用绝不拦。</param>
-        /// <param name="required">必须提供的参数名。</param>
-        /// <param name="supplied">调用方实际送来的参数名。</param>
-        /// <param name="typeOf">可选的 名字 -> JSON 类型，只用来渲染签名。</param>
+        /// <param name="known">All parameter names accepted by the tool. Empty = schema could not be read, in which case this layer steps aside
+        /// — never block a call we cannot judge.</param>
+        /// <param name="required">Required parameter names.</param>
+        /// <param name="supplied">Parameter names actually sent by the caller.</param>
+        /// <param name="typeOf">Optional name -> JSON type map, used only to render the signature.</param>
         public static string Check(
             string toolName,
             IReadOnlyList<string>? known,
@@ -40,9 +40,9 @@ namespace TiaMcpServer.ModelContextProtocol
             var req = required ?? Array.Empty<string>();
             var got = supplied ?? Array.Empty<string>();
 
-            // 区分大小写：SDK 按参数名**精确**绑定（实测 0.3.0-preview.4：FindTools 收到
-            // {"Query":…} 不报错，query 被静默丢掉，按空查询列出整张表）。这里若放过大小写
-            // 不同的名字，正好把「会被静默忽略」的那一种放了过去。
+            // Case-sensitive: the SDK binds parameter names **exact-match** (observed on 0.3.0-preview.4: FindTools given
+            // {"Query":...} does not error; query is silently dropped and the whole table is listed as an empty query).
+            // Allowing a different casing here would let through exactly the silently-ignored case.
             var unknown = got
                 .Where(g => !string.IsNullOrEmpty(g))
                 .Where(g => !known.Any(k => string.Equals(k, g, StringComparison.Ordinal)))
@@ -79,13 +79,13 @@ namespace TiaMcpServer.ModelContextProtocol
             }
 
             sb.Append(" Expected signature: ").Append(RenderSignature(toolName, known, req, typeOf));
-            // 「什么都没执行」这句是给调用方的副作用保证：诊断发生在工具体之前，
-            // 调用方据此知道不必担心已经写盘/改工程，可以放心重试。
+            // "Nothing was executed" guarantees zero side effects to the caller: diagnostics happen before the tool body,
+            // so the caller knows nothing was written to disk or modified in the project and can safely retry.
             sb.Append(" (nothing was executed).");
             return sb.ToString();
         }
 
-        /// <summary>'Tool(a: string, b?: integer)' —— 改法直接写在报错里，别让人再去翻文档。</summary>
+        /// <summary>'Tool(a: string, b?: integer)' — put the fix directly in the error so nobody has to check docs.</summary>
         public static string RenderSignature(
             string toolName,
             IReadOnlyList<string> known,
@@ -103,8 +103,8 @@ namespace TiaMcpServer.ModelContextProtocol
             return toolName + "(" + string.Join(", ", parts) + ")";
         }
 
-        /// <summary>给拼错的名字找最接近的已知名，够不着就返回 null。
-        /// 故意保守：一个自信但错误的建议会把调用方带进另一条死胡同，比不给建议更糟。</summary>
+        /// <summary>Find the closest known name for a misspelled one; return null if too far away.
+        /// Intentionally conservative: a confident wrong suggestion sends the caller down another dead end, worse than no suggestion.</summary>
         public static string? NearestName(string candidate, IReadOnlyList<string> known)
         {
             if (string.IsNullOrEmpty(candidate) || known == null || known.Count == 0) return null;
@@ -118,12 +118,12 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             if (best.Length == 0) return null;
 
-            // 大致允许每三个字符一次编辑，下限两次。
+            // Roughly allow one edit per three characters, minimum two.
             int limit = Math.Max(2, candidate.Length / 3);
             return bestScore <= limit ? best : null;
         }
 
-        /// <summary>Levenshtein 编辑距离。</summary>
+        /// <summary>Levenshtein edit distance.</summary>
         public static int Distance(string a, string b)
         {
             a ??= "";

@@ -6,8 +6,8 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 硬件/网络计划的离线校验器。
-    /// 目的：在真正写入 TIA 项目前，先拦住猜测路径、非法 IP 和不明确的 CPU 属性写入。
+    /// Offline validator for hardware/network plans.
+    /// Goal: block guessed paths, invalid IPs, and ambiguous CPU property writes before touching a real TIA project.
     /// </summary>
     public static class HardwareNetworkPlanValidator
     {

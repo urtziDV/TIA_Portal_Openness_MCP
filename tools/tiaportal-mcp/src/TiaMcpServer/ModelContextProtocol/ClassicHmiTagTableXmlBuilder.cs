@@ -10,10 +10,10 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Classic/Basic HMI 变量表 XML 离线构建器。
-    /// 变量三种：内部变量（只声明 HMI 类型）、符号寻址（Connection + ControllerTag/PlcTag）、
-    /// 绝对寻址（Connection + LogicalAddress/Address，如 %M10.0）。连接名可在表级 ConnectionName 给出、变量级覆盖。
-    /// 不认识的键直接报错并列出支持的键（issue #57：原来静默忽略，绝对地址变量被生成成内部变量）。
+    /// Offline XML builder for Classic/Basic HMI tag tables.
+    /// Three tag kinds: internal tag (HMI type only), symbolic addressing (Connection + ControllerTag/PlcTag),
+    /// and absolute addressing (Connection + LogicalAddress/Address, e.g. %M10.0). ConnectionName can be given at table level and overridden per tag.
+    /// Unknown keys fail loudly with supported keys listed (issue #57: previously silently ignored, turning absolute-address tags into internal tags).
     /// </summary>
     public static class ClassicHmiTagTableXmlBuilder
     {
@@ -263,7 +263,7 @@ namespace TiaMcpServer.ModelContextProtocol
         private static string DefaultLength(string dataType)
         {
             if (string.IsNullOrWhiteSpace(dataType)) return "2";
-            // V21 Classic HMI 要求 Length 与 PLC 数据类型字节数一致；不一致 import 直接拒绝。
+            // V21 Classic HMI requires Length to match the PLC data type byte size; mismatches are rejected on import.
             switch (dataType.Trim().ToUpperInvariant())
             {
                 case "BOOL":  return "1";
@@ -271,7 +271,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 case "WORD": case "INT": case "UINT": return "2";
                 case "DWORD": case "DINT": case "UDINT": case "REAL": case "TIME": case "TIME_OF_DAY": case "DATE_AND_TIME": case "TOD": return "4";
                 case "LWORD": case "LINT": case "ULINT": case "LREAL": case "LTIME": case "DTL": return "8";
-                default: return "2"; // 未识别类型给最常见值，调用方可手工传 Length 覆盖
+                default: return "2"; // Default to the most common byte size for unrecognized types; callers may override via Length
             }
         }
 

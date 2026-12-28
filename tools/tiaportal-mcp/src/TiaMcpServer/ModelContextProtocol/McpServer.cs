@@ -64,7 +64,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
             try
             {
-                // ConnectPortal 失败时抛 PortalException（结构化错误码），下方 catch 统一映射到 McpException
+                // ConnectPortal throws PortalException (structured error code) on failure; catch below maps it to McpException
                 Portal.ConnectPortal();
                 return new ResponseConnect
                 {
@@ -100,14 +100,14 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 Portal.ConnectIsolatedPortal();
 
-                // 回读句柄才算证据，不拿「没抛异常」当成功。
+                // Reading back the handle is the evidence; do not treat "no exception" as success.
                 bool connected = Portal.IsConnected();
                 return new ResponseConnect
                 {
                     Message = connected
                         ? "Connected to isolated headless TIA Portal (no existing TIA window or project was touched)."
-                        : "⚠ 未验证：ConnectIsolated 没有报错，但读不回 portal 句柄，"
-                          + "隔离实例到底起没起来**无法确认**。用 GetState 核对之后再往下走。",
+                        : "⚠ UNVERIFIED: ConnectIsolated did not error, but the portal handle could not be read back, "
+                          + "so it **cannot be confirmed** whether the isolated instance started. Check with GetState before proceeding.",
                     Meta = new JsonObject
                     {
                         ["timestamp"] = DateTime.Now,
@@ -253,7 +253,7 @@ namespace TiaMcpServer.ModelContextProtocol
                     Transport = Environment.GetEnvironmentVariable("MCP_TRANSPORT") ?? "stdio",
                 };
 
-                // 只读：只查不加组（IsUserInGroup 不在组时会调 AddUserToGroupAsync，可能弹 UAC 改系统）。
+                // Read-only: check group membership without adding (IsUserInGroup calls AddUserToGroupAsync when absent, possibly triggering UAC).
                 try { env.OpennessGroupOk = Siemens.Openness.IsUserInGroupNoFix(); }
                 catch { env.OpennessGroupOk = false; }
 
@@ -401,7 +401,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 bool opennessOk;
                 try
                 {
-                    // 自检只读：只查不加组（加组用 EnsureOpennessUserGroup 或 Doctor fix=true）。
+                    // Read-only self-check: check without modifying group membership (use EnsureOpennessUserGroup or Doctor fix=true to add).
                     opennessOk = Siemens.Openness.IsUserInGroupNoFix();
                     Add("openness.user-group", "Siemens TIA Openness user group", opennessOk ? "pass" : "fail", opennessOk ? "Current user is in the Openness group." : "Current user is not in the Openness group, or membership could not be confirmed.");
                 }
@@ -671,11 +671,11 @@ namespace TiaMcpServer.ModelContextProtocol
         {
             return new[]
             {
-                "在线监视只允许读取变量当前状态/当前值。",
-                "在线模式不允许修改监控表、监视表或表内对象。",
-                "不允许通过 MCP 暴露、调用或绕过任何强制表/强制相关操作。",
-                "通用反射入口必须拦截强制相关服务，并拦截在线/监视/监控表面的写入、创建、删除、下载、启停和上下线切换动作。",
-                "新增监视能力必须先探测 API 形状，再用最小实例读回验证；未验证前只能标记为探测能力。"
+                "Online monitoring may only read current tag states/values.",
+                "Online mode must not modify watch tables or objects inside them.",
+                "No force table or force-related operation may be exposed, invoked, or bypassed via MCP.",
+                "The generic reflection entry point must block force-related services and block write/create/delete/download/start-stop/online-offline transitions on online/watch surfaces.",
+                "Any new monitoring capability must probe the API shape first and verify via readback on a minimal instance; until verified it is labeled probe-only."
             };
         }
 

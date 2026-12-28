@@ -43,12 +43,12 @@ Input:
       "name": "FaultActive",
       "datatype": "Bool",
       "externalWritable": true,
-      "commentZhCn": "故障激活"
+      "commentZhCn": "Fault active"
     },
     {
       "name": "FaultCode",
       "datatype": "Int",
-      "commentZhCn": "故障代码"
+      "commentZhCn": "Fault code"
     }
   ]
 }
@@ -107,13 +107,13 @@ Input:
       "name": "MotorRun",
       "datatype": "Bool",
       "externalWritable": true,
-      "commentZhCn": "电机运行",
+      "commentZhCn": "Motor running",
       "startValue": "false"
     },
     {
       "name": "SpeedSet",
       "datatype": "Int",
-      "commentZhCn": "速度设定",
+      "commentZhCn": "Speed setpoint",
       "startValue": "0"
     }
   ]

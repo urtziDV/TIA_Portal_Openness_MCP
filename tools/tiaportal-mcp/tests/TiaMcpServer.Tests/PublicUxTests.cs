@@ -4,6 +4,7 @@ using System.Linq;
 using System.IO;
 using System.Text.Json;
 using System.Reflection;
+using TiaMcpServer.I18n;
 using TiaMcpServer.ModelContextProtocol;
 
 namespace TiaMcpServer.Tests
@@ -42,13 +43,28 @@ namespace TiaMcpServer.Tests
             check(writes == 1 && rows[0].Text == "old" && rows[1].Text == "new", "write the requested language only");
             check(Rejects<InvalidOperationException>(() => HmiAccess.WriteText(rows, "de-DE", "bad", Write), "de-DE"), "missing language");
             check(Rejects<ArgumentException>(() => HmiAccess.WriteText(rows, " ", "bad", Write), "culture"), "blank language");
-            check(Rejects<InvalidOperationException>(() => HmiAccess.WriteText(new[] {rows[0], rows[0]}, "en-US", "bad", Write), "Ambiguous"), "duplicate language");
+            check(Rejects<InvalidOperationException>(() => HmiAccess.WriteText(new[] { rows[0], rows[0] }, "en-US", "bad", Write), "Ambiguous"), "duplicate language");
             check(writes == 1 && rows[0].Text == "old", "no fallback write for an explicit language");
-            check(Rejects<InvalidOperationException>(() => HmiAccess.WriteText(rows, "en-AU", "not stored", (r,v) => true), "readback"), "setter reporting success must be verified");
-            check(Rejects<InvalidOperationException>(() => HmiAccess.WriteText(rows, "en-AU", "new", (r,v) => false), "failed"), "setter failure");
-            check(HmiAccess.TextTarget(rows, null) == rows[0], "no language supplied: keep first when zh-CN unavailable");
-            var zh = new Row("zh-CN");
-            check(HmiAccess.TextTarget(new[] {rows[0], zh}, null) == zh, "no language supplied: prefer zh-CN");
+            check(Rejects<InvalidOperationException>(() => HmiAccess.WriteText(rows, "en-AU", "not stored", (r, v) => true), "readback"), "setter reporting success must be verified");
+            check(Rejects<InvalidOperationException>(() => HmiAccess.WriteText(rows, "en-AU", "new", (r, v) => false), "failed"), "setter failure");
+
+            try
+            {
+                Loc.SetFromCli("en");
+                var enOnly = new[] { new Row("en-AU"), new Row("en-US") };
+                check(HmiAccess.TextTarget(enOnly, null) == enOnly[1], "no language supplied (Loc=en): prefer en-US");
+                check(HmiAccess.TextTarget(new[] { new Row("de-DE"), new Row("fr-FR") }, null) is Row firstEn && firstEn.Language.ToString()!.Contains("de-DE"),
+                    "no language supplied (Loc=en): fallback to first when en-US unavailable");
+
+                Loc.SetFromCli("es");
+                var es = new Row("es-ES");
+                check(HmiAccess.TextTarget(new[] { rows[0], es }, null) == es, "no language supplied (Loc=es): prefer es-ES");
+                check(HmiAccess.TextTarget(rows, null) == rows[0], "no language supplied (Loc=es): fallback to first when es-ES unavailable");
+            }
+            finally
+            {
+                Loc.ResetForTests();
+            }
 
             var handlers = new Handlers();
             object Lookup(string name) => HmiAccess.ButtonEvent(handlers, name, null, out _, out _);
@@ -70,12 +86,13 @@ namespace TiaMcpServer.Tests
             check(Rejects<ArgumentException>(() => HmiAccess.ReadPath(root, "Button..Name"), "Empty"), "empty segment");
 
             var names = new[] { "CreatePlcWatchTable", "DeletePlcWatchTable", "GetPlcWatchTables", "ExportPlcWatchTable" };
-            string Best(string query) {
+            string Best(string query)
+            {
                 var search = new ToolSearch(query);
                 return names.OrderByDescending(n => search.Score(n, "")).First();
             }
-            check(Best("监控表") == "GetPlcWatchTables" && Best("watch table") == "GetPlcWatchTables", "prefer inspection");
-            check(Best("删除监控表") == "DeletePlcWatchTable" && Best("导出监控表") == "ExportPlcWatchTable", "explicit action");
+            check(Best("tabla de observación") == "GetPlcWatchTables" && Best("watch table") == "GetPlcWatchTables", "prefer inspection");
+            check(Best("eliminar tabla de observación") == "DeletePlcWatchTable" && Best("exportar tabla de observación") == "ExportPlcWatchTable", "explicit action");
             check(Best("createplcwatchtable") == "CreatePlcWatchTable", "case-insensitive exact name");
             check(names.All(n => new ToolSearch("xyzzy").Score(n, "") == 0), "no false match");
             check(names.All(n => new ToolSearch("").Score(n, "") == 1), "empty query keeps roster");
@@ -92,19 +109,19 @@ namespace TiaMcpServer.Tests
                 .Select(t => (Name: t.GetProperty("name").GetString()!, Description: t.GetProperty("description").GetString()!))
                 .ToArray();
             check(tools.Length == doc.RootElement.GetProperty("toolCount").GetInt32(), "manifest count");
-            foreach (var file in new[] { "README.md", "README.zh-CN.md", "tools/tiaportal-mcp/skill/SKILL.md" })
+            foreach (var file in new[] { "README.md", "README.es.md", "tools/tiaportal-mcp/skill/SKILL.md" })
             {
                 var page = ToolSafetyTests.FindRepoFile(file);
                 check(page != null && File.ReadAllText(page).Contains($"**{tools.Length}"), $"current tool count in {file}");
             }
             var cases = new (string Query, string Target)[]
             {
-                ("交叉引用", "GetCrossReferences"),
-                ("变量表", "GetPlcTagTables"),
-                ("监控表", "GetPlcWatchTables"),
-                ("按钮事件", "DescribeUnifiedHmiButtonEventScript"),
-                ("读取优化DB", "ReadPlcSymbolsS7Plus"),
-                ("编译", "CompileSoftware"),
+                ("referencias cruzadas", "GetCrossReferences"),
+                ("tabla de variables", "GetPlcTagTables"),
+                ("tabla de observación", "GetPlcWatchTables"),
+                ("evento de botón", "DescribeUnifiedHmiButtonEventScript"),
+                ("leer DB optimizado", "ReadPlcSymbolsS7Plus"),
+                ("compilar", "CompileSoftware"),
                 ("watch table", "GetPlcWatchTables"),
                 ("tag table", "GetPlcTagTables"),
                 ("button event", "DescribeUnifiedHmiButtonEventScript"),
@@ -112,12 +129,11 @@ namespace TiaMcpServer.Tests
                 ("cross reference", "GetCrossReferences"),
                 ("compile", "CompileSoftware"),
                 ("GetPlcTagTables", "GetPlcTagTables"),
-                ("创建监控表", "CreatePlcWatchTable"),
-                ("删除监控表", "DeletePlcWatchTable"),
-                ("导出监控表", "ExportPlcWatchTable"),
-                ("查看按钮按下事件", "DescribeUnifiedHmiButtonEventScript"),
-                ("PLC 编译", "CompileAndDiagnosePlc"),
-                ("HMI 编译", "CompileAndDiagnoseHmi"),
+                ("crear tabla de observación", "CreatePlcWatchTable"),
+                ("eliminar tabla de observación", "DeletePlcWatchTable"),
+                ("exportar tabla de observación", "ExportPlcWatchTable"),
+                ("compilar PLC", "CompileAndDiagnosePlc"),
+                ("compilar HMI", "CompileAndDiagnoseHmi"),
             };
             foreach (var test in cases)
             {

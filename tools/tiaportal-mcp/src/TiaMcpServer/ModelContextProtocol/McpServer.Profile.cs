@@ -31,9 +31,8 @@ namespace TiaMcpServer.ModelContextProtocol
             "RunCapabilitySelfTest", "RunOnlineMonitoringSafetySelfTest",
             // L1 — session / project lifecycle
             "Connect", "Disconnect", "ListPortalProcessProjects", "EnsureOpennessUserGroup",
-            // 用户在博途界面里开着工程时，Connect 会接管那个实例、OpenProject 又拒绝动它，
-            // 整台服务器就用不了了。这条出口必须在默认档里看得见 —— 挡掉它等于让
-            // 「用户正在用博途」变成一个无解的死局。
+            // When a project is open in the TIA Portal GUI, Connect attaches to it and OpenProject refuses to touch it,
+            // which would otherwise lock the whole server. Keep this escape hatch visible in the default profile.
             "ConnectIsolated",
             "OpenProject", "AttachToOpenProject", "CreateProject", "SaveProject", "CloseProject",
             "GetProject", "GetProjectTree", "ValidateAutomationContext",
@@ -59,13 +58,13 @@ namespace TiaMcpServer.ModelContextProtocol
             "GetPlcTagTables", "GetCrossReferences",
             "GetBlocks", "GetBlocksWithHierarchy", "GetBlockInfo",
             "ExportAsDocuments", "GoOffline",
-            // 大响应寄存与分页。**任何档都必须能翻页** —— 超过阈值的响应会被寄存，
-            // 挡掉这几个出口等于内容直接丢：真实工程上 GetBlocks 的首页只装得下十几个块，
-            // 剩下的拿不回来。它们只碰引擎自己内存里的那份副本，一个都不动 TIA 工程。
+            // Large-response staging and pagination. **Must be reachable in every profile** — over-threshold responses
+            // get staged, and hiding these tools drops content: on real projects GetBlocks page 1 holds only a dozen blocks.
+            // They touch only the engine's in-memory store, never the TIA project.
             "GetExport", "ListExports", "SaveExport", "DeleteExport", "ClearExports",
-            // 会动 CPU 或删工程数据的工具必须以本名出现在工具表里（CallTool 拒绝转发它们）：
-            // 宿主逐个工具请求批准时，用户看到的才是「DownloadToPlc」而不是一个语焉不详的「CallTool」。
-            // 这一组必须与 ToolSafety.DirectOnlyTools 完全一致 —— 离线用例钉着。
+            // Tools that affect a CPU or delete project data must appear under their own names (CallTool refuses to forward them):
+            // when the host asks per-tool approval, the user sees "DownloadToPlc" instead of a vague "CallTool".
+            // This set must match ToolSafety.DirectOnlyTools — pinned by offline tests.
             "DownloadToPlc", "GoOnline", "SetWatchTableModifyValue",
             "DeletePlcBlock", "DeletePlcType", "DeletePlcTagTable", "DeletePlcExternalSource",
             "DeletePlcTag", "DeletePlcWatchTable", "DeleteDevice",
@@ -91,9 +90,9 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         /// <summary>
-        /// 全量工具表。存在的理由是**能拿到列表才能包装它** —— 注册时原来走
-        /// `WithToolsFromAssembly()`，那条路直接把工具塞进容器，中间没有一个可以插手的地方，
-        /// 于是参数诊断、大响应分页这类「每个工具都该有」的能力根本接不上去。
+        /// Full tool list. Exists so we **can grab the list and wrap it** — registration previously used
+        /// `WithToolsFromAssembly()`, which dumped tools straight into DI with no hook point for
+        /// cross-cutting layers like argument diagnostics and large-response pagination.
         /// </summary>
         public static IList<McpServerTool> GetAllTools()
         {

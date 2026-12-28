@@ -17,5 +17,13 @@ Desktop.ini
 *.pdb
 bin-build/
 
-# python 缓存
+# Precompiled runtime binaries (build from source with scripts/Build-Server.ps1)
+runtime/
+SHA256SUMS.txt
+tools/tiaportal-mcp/vendor/S7CommPlusDriver/src/S7CommPlusDriver/OpenSSL-dll-x64/*.dll
+
+# Local audit logs
+audit.jsonl
+
+# Python cache
 __pycache__/

@@ -20,7 +20,7 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 
 _here = os.path.dirname(os.path.abspath(__file__))
 _bundle = os.path.dirname(_here)
-# Same order as tia.cmd / 预热.bat: the shipped runtime first (git clone and plugin carry only this),
+# Same order as tia.cmd / scripts/prewarm.bat: the shipped runtime first (git clone and plugin carry only this),
 # the dev build output as the fallback.
 EXE = os.path.join(_bundle, "runtime", "v21", "TiaMcpServer.exe")
 if not os.path.isfile(EXE):
@@ -28,7 +28,7 @@ if not os.path.isfile(EXE):
 if len(sys.argv) > 1:
     EXE = sys.argv[1]
 if not os.path.isfile(EXE):
-    print(f"找不到 exe: {EXE}\n请把 exe 路径作为参数传入: python scripts/prewarm_tia.py <path-to-TiaMcpServer.exe>", flush=True)
+    print(f"exe not found: {EXE}\nPass the exe path as an argument: python scripts/prewarm_tia.py <path-to-TiaMcpServer.exe>", flush=True)
     sys.exit(1)
 
 _id = [0]
@@ -64,7 +64,7 @@ def call(proc, tool, args=None, timeout=60):
     return (not res.get("isError", False)), txt
 
 def main():
-    print(f"启动 headless MCP: {EXE}", flush=True)
+    print(f"Starting headless MCP: {EXE}", flush=True)
     proc = subprocess.Popen([EXE, "--logging", "0"], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
     i = send(proc, "initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
@@ -73,13 +73,13 @@ def main():
     print("  server:", (init or {}).get("result", {}).get("serverInfo"), flush=True)
     send(proc, "notifications/initialized", notif=True)
 
-    print("冷启动 + 保活 headless TIA Portal (首次约 10-30s)...", flush=True)
+    print("Cold-starting + keeping headless TIA Portal alive (first start ~10-30s)...", flush=True)
     t = time.time()
     ok, txt = call(proc, "Connect", {}, timeout=340)
     if not ok:
-        print("  ✗ Connect 失败:", txt[:300], flush=True)
+        print("  ✗ Connect failed:", txt[:300], flush=True)
         proc.terminate(); sys.exit(1)
-    print(f"  ✓ 常驻 headless TIA 就绪 ({time.time()-t:.1f}s)。之后 MCP 会 ~1s attach。保持本窗口开着，Ctrl+C 退出。\n", flush=True)
+    print(f"  ✓ Resident headless TIA ready ({time.time()-t:.1f}s). Future MCP sessions will attach in ~1s. Keep this window open; press Ctrl+C to exit.\n", flush=True)
 
     stop = {"v": False}
     def _sig(*_): stop["v"] = True
@@ -93,14 +93,14 @@ def main():
             if stop["v"]: break
             ok, _ = call(proc, "GetState", {}, timeout=30)
             ts = time.strftime("%H:%M:%S")
-            print(f"  [{ts}] " + ("常驻实例存活。" if ok else "✗ 实例失联，退出。"), flush=True)
+            print(f"  [{ts}] " + ("Resident instance alive." if ok else "✗ Instance lost connection, exiting."), flush=True)
             if not ok: break
     finally:
-        print("\n正在关闭常驻 headless TIA...", flush=True)
+        print("\nClosing resident headless TIA...", flush=True)
         try: call(proc, "Disconnect", {}, 30)
         except Exception: pass
         proc.terminate()
-        print("已退出。", flush=True)
+        print("Exited.", flush=True)
 
 if __name__ == "__main__":
     main()

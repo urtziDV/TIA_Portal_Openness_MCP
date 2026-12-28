@@ -2,7 +2,7 @@
   - id: MLC_jr
     zh-CN: MCPVerify_FB_LAD_v3
   - id: MLC_3pC
-    zh-CN: TON 实例在 FB.Static（TON_TIME）；PBox/Not/Lt — 安全 PLC 可用
+    zh-CN: TON instance in FB.Static (TON_TIME); PBox/Not/Lt — usable on Safety PLCs
   - id: MLC_463
     zh-CN: N1
   - id: MLC_4zs

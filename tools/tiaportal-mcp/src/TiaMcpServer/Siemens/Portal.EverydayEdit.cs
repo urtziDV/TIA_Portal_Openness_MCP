@@ -14,12 +14,13 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.Siemens
 {
     /// <summary>
-    /// Partial: 日常对象编辑 —— 读 / 增 / 改 / 删单个 PLC 变量、建变量表 / 监控表、删监控表、给 FB 建背景 DB、删设备、
-    /// 改块名块号 / 变量表名 / 数据类型名 / 监控表名 / 设备名、编译硬件组态、归档工程。
+    /// Partial: everyday object editing — read/create/edit/delete individual PLC tags, create tag/watch tables,
+    /// delete watch tables, create instance DBs for FBs, delete devices, rename/renumber blocks, rename tag tables /
+    /// data types / watch tables / devices, compile hardware configuration, and archive projects.
     ///
-    /// 全部是 V20 / V21 PublicAPI 里现成的成员。写属性一律走 IEngineeringObject.SetAttribute：
-    /// CLR setter 在 V20 有的没有（监控表 Name），SetAttribute 两边都能编，TIA 不让改时会抛，照实报。
-    /// 删除类与 DeletePlcBlock 一个规格：dryRun 默认 true，预览把影响摆出来，实做后读回确认。
+    /// All members exist in both V20 and V21 PublicAPI. Property writes always go through IEngineeringObject.SetAttribute
+    /// (some CLR setters are missing on V20, e.g. watch table Name); TIA throws on disallowed edits and errors are reported verbatim.
+    /// Deletion tools match DeletePlcBlock: dryRun defaults to true, previews impact, and verifies absence after deleting.
     /// </summary>
     public partial class Portal
     {
@@ -48,7 +49,7 @@ namespace TiaMcpServer.Siemens
             return plc;
         }
 
-        /// <summary>全部变量表（含子组），带组限定路径。</summary>
+        /// <summary>All tag tables (including nested groups) with group-qualified paths.</summary>
         private static List<(PlcTagTable Table, string Path)> AllTagTables(PlcSoftware plc)
         {
             var list = new List<(PlcTagTable, string)>();
@@ -127,7 +128,7 @@ namespace TiaMcpServer.Siemens
                 o["externalVisible"] = tag.ExternalVisible;
                 o["externalWritable"] = tag.ExternalWritable;
             }
-            catch { /* 安全变量等少数情形读不出，不影响主字段 */ }
+            catch { /* Occasional safety tags cannot expose these properties; keep main fields */ }
             return o;
         }
 
@@ -205,9 +206,10 @@ namespace TiaMcpServer.Siemens
 
         // ─────────────────────────────────────────────────────────────── SetPlcTag
         /// <summary>
-        /// 写之前先校验注释语言：校验若放在改名 / 改类型 / 改地址之后，语言不对时报 InvalidParams，
-        /// 调用方以为什么都没改，其实前面几项已经生效了。
-        /// <paramref name="probe"/> = 任一同工程对象的注释（工程语言对所有对象相同）；null = 无从预检，留给写入时再判。
+        /// Pre-validate comment language before writing: if validated after rename/type/address changes,
+        /// an InvalidParams error would leave earlier fields already mutated.
+        /// <paramref name="probe"/> = any existing object's comment in the same project (project languages are shared);
+        /// null = cannot pre-check, defer to write time.
         /// </summary>
         private static void PrecheckCommentLanguage(MultilingualText? probe, string? comment, string language)
         {
@@ -222,8 +224,8 @@ namespace TiaMcpServer.Siemens
             MultilingualTextItem? target;
             if (string.IsNullOrWhiteSpace(language))
             {
-                // 默认中文；工程里没有中文就用第一种语言（工程语言由 TIA「项目语言」决定，引擎不替用户加语言）。
-                target = items.FirstOrDefault(i => string.Equals(i.Language?.Culture?.Name, "zh-CN", StringComparison.OrdinalIgnoreCase))
+                // Default to English (en-US); fall back to the first project language if absent (never add project languages automatically).
+                target = items.FirstOrDefault(i => string.Equals(i.Language?.Culture?.Name, "en-US", StringComparison.OrdinalIgnoreCase))
                          ?? items.FirstOrDefault();
             }
             else
@@ -264,7 +266,7 @@ namespace TiaMcpServer.Siemens
             TagHit hit;
             if (hits.Count == 0)
             {
-                // 新建：PLC 变量名全 PLC 唯一；必须给表、类型、地址（PLC 变量没有地址就不是 PLC 变量）。
+                // Create: PLC tag names are unique across the PLC; table, data type, and address are required.
                 if (wantedTable == null)
                     throw new PortalException(PortalErrorCode.InvalidParams,
                         $"SetPlcTag: tag '{tagName}' does not exist; to create it give tagTableName (one of: {string.Join(", ", tables.Select(t => t.Path))}), dataType and address.");
@@ -298,7 +300,7 @@ namespace TiaMcpServer.Siemens
             if (!created && !string.IsNullOrWhiteSpace(newName) && newName != hit.Tag.Name
                 && !string.Equals(newName, hit.Tag.Name, StringComparison.OrdinalIgnoreCase))
             {
-                // 只改大小写不算重名（Find 不分大小写，会找回它自己）。
+                // Case-only rename is not a collision (Find is case-insensitive and returns self).
                 var clash = FindTagsByName(tables, newName);
                 if (clash.Count > 0)
                     throw new PortalException(PortalErrorCode.InvalidParams,
@@ -340,7 +342,7 @@ namespace TiaMcpServer.Siemens
                     EverydayEditSpec.PartialApplyMessage("SetPlcTag", "tag", tagName, current, created, changes, ex.Message), inner: ex);
             }
 
-            // 读回：从 PLC 重新找一遍（改名后旧名找不到才对）。
+            // Read back by searching the PLC again (after a rename, the old name should no longer resolve).
             var finalName = !created && !string.IsNullOrWhiteSpace(newName) ? newName : tagName;
             var tables2 = AllTagTables(plc);
             var again = FindTagsByName(tables2, finalName);
@@ -354,15 +356,15 @@ namespace TiaMcpServer.Siemens
             }
             if (!created && !string.Equals(finalName, tagName, StringComparison.OrdinalIgnoreCase) && FindTagsByName(tables2, tagName).Count > 0) verified = false;
 
-            // 地址重叠只提示不拦：TIA 自己也允许（黄色警告），IO 迁移时常常要先占后放。
+            // Warn on address overlap without blocking: TIA allows it (yellow warning) during I/O migration.
             var warnings = new JsonArray();
             var addr = after?["address"]?.ToString();
             if (!string.IsNullOrEmpty(addr))
             {
                 var same = tables2.SelectMany(t => t.Table.Tags.Select(x => (x, t.Path)))
                     .Where(x => x.x.Name != finalName && EverydayEditSpec.NormalizeAddress(x.x.LogicalAddress) == EverydayEditSpec.NormalizeAddress(addr))
-                    .Select(x => x.x.Name + "（" + x.Path + "）").ToList();
-                if (same.Count > 0) warnings.Add($"地址 {addr} 还被这些变量用着：{string.Join("、", same)}。TIA 允许重叠，但多半是迁移没收尾 —— 确认后改掉或删掉旧的。");
+                    .Select(x => x.x.Name + " (" + x.Path + ")").ToList();
+                if (same.Count > 0) warnings.Add($"Address {addr} is also used by: {string.Join(", ", same)}. TIA allows overlap, but this often means an incomplete migration — update or delete the old tag after confirming.");
             }
             foreach (var w in EverydayEditSpec.TagEditWarnings(created, changes)) warnings.Add(w);
             return new JsonObject
@@ -412,8 +414,8 @@ namespace TiaMcpServer.Siemens
                 ["verifiedAbsent"] = false,
                 ["warnings"] = new JsonArray
                 {
-                    "删除后程序里按符号引用它的地方会变成绝对地址或报错（编译看得到）；HMI 按符号名绑定 PLC 变量，断链要到画面上才暴露。",
-                    "变量的注释删了就没了 —— 需要留底先 ExportPlcTagTable。"
+                    "After deletion, symbolic references in the PLC program become absolute addresses or compile errors; HMI symbolic tag bindings break silently until runtime/HMI compile.",
+                    "Tag comments are permanently lost on deletion — call ExportPlcTagTable first to back them up."
                 },
             };
             if (dryRun) return result;
@@ -525,7 +527,7 @@ namespace TiaMcpServer.Siemens
                 ["dryRun"] = dryRun,
                 ["deleted"] = false,
                 ["verifiedAbsent"] = false,
-                ["warnings"] = new JsonArray { "监控表只影响调试，不影响程序；但表里的条目、修改值、注释删了就没了 —— 要留底先 ExportPlcWatchTable。" },
+                ["warnings"] = new JsonArray { "Watch tables affect debugging only, not the PLC program; however entries, modify values, and comments are lost on deletion — call ExportPlcWatchTable first to back them up." },
             };
             if (dryRun) return result;
             hit.Table.Delete();
@@ -586,8 +588,9 @@ namespace TiaMcpServer.Siemens
 
         // ─────────────────────────────────────────────────────────────── DeleteDevice
         /// <summary>
-        /// 设备的「头」设备项名：CPU / 接口模块（Classification ≠ None）或带软件容器的设备项（HMI 面板、PC 站应用）。
-        /// IDE 项目树里显示的就是它们的名字（PLC_1），而 Device.Name 常是看不见的站名（S7-1500/ET200MP station_1）。
+        /// "Head" device item names of a device: CPU / interface module (Classification != None) or device items
+        /// hosting a software container (HMI panels, PC station applications). The IDE project tree displays these
+        /// names (e.g. PLC_1), while Device.Name is often a hidden station name (e.g. S7-1500/ET200MP station_1).
         /// </summary>
         private List<string> HeadItemNames(Device device)
         {
@@ -653,8 +656,8 @@ namespace TiaMcpServer.Siemens
             try { typeId = device.TypeIdentifier; } catch { }
             var warnings = new JsonArray();
             if (software.Count > 0)
-                warnings.Add("⚠️ 这台设备里有软件（见 software）—— 删设备会连同它的整套程序 / 画面一起删掉，无法撤销。要留程序先 ExportBlocks / ArchiveProject。");
-            warnings.Add("网络连接、IO 系统分配、S7 连接、HMI 连接里指向这台设备的部分会一并断开。");
+                warnings.Add("WARNING: This device contains software (see software) — deleting the device permanently removes its entire program / HMI screens. Call ExportBlocks / ArchiveProject first to back it up.");
+            warnings.Add("Network links, I/O system assignments, S7 connections, and HMI connections pointing to this device will be disconnected.");
             var result = new JsonObject
             {
                 ["requestedDevicePath"] = devicePath,
@@ -698,8 +701,8 @@ namespace TiaMcpServer.Siemens
 
             IEngineeringObject target;
             string oldName;
-            Func<string, bool> stillFindable;   // 按名字能不能找到（读回用）
-            Func<string, string?> otherOwner;   // 同名对象（重名预检）
+            Func<string, bool> stillFindable;   // Lookup by name (used for readback verification)
+            Func<string, string?> otherOwner;   // Conflicting owner with the same name (pre-check)
             int? oldNumber = null;
             switch (k)
             {
@@ -776,12 +779,12 @@ namespace TiaMcpServer.Siemens
             }
             if (newNumber > 0 && target is PlcBlock blk && blk.Number != newNumber)
             {
-                // 自动编号开着时写 Number 会被拒，而 AutoNumber 经 Openness 只读 ——
-                // 关自动编号只能人在 TIA 里点。在任何改动之前如实拒绝，别改了名字再在改号上失败。
+                // Writing Number fails when automatic numbering is enabled, and AutoNumber is read-only in Openness —
+                // disabling it requires the TIA UI. Refuse cleanly before renaming so nothing is partially modified.
                 if (blk.AutoNumber)
                     throw new PortalException(PortalErrorCode.InvalidState,
                         $"RenamePlcObject: block '{oldName}' uses automatic numbering, and Openness does not allow switching that off (AutoNumber is read-only). "
-                        + "In TIA: block Properties → General → untick 'Number automatically' (自动编号), save, then call again. Nothing was changed.");
+                        + "In TIA: block Properties -> General -> untick 'Number automatically', save, then call again. Nothing was changed.");
                 var clashBlock = NumberClash(softwarePath, blk, newNumber);
                 if (clashBlock != null)
                     throw new PortalException(PortalErrorCode.InvalidParams,
@@ -804,7 +807,7 @@ namespace TiaMcpServer.Siemens
             }
             catch (Exception ex) when (ex is not PortalException)
             {
-                // 只在真跑在 V20 上时这么说：V21 上同样的 "not supported" 另有原因，说成「V20 不支持」是误导。
+                // Only emit the V20 hint when actually running on V20; on V21 "not supported" has a different cause.
                 var v20 = k == EverydayEditSpec.KindWatchTable && Engineering.TiaMajorVersion == 20 && ex.Message.IndexOf("not supported", StringComparison.OrdinalIgnoreCase) >= 0
                     ? " TIA V20 Openness does not allow renaming watch tables (V21 does); rename it in the TIA UI."
                     : "";
@@ -858,8 +861,8 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 块：先按给的路径找（GetBlock 只在指定组里找，裸名 = 根组）；裸名找不到再全 PLC 按名找（块名全 PLC 唯一）。
-        /// 建在子组里的块用 GetBlock(裸名) 读回是 null —— 重名预检也会因此漏掉子组里的同名块。
+        /// Blocks: try the given path first (GetBlock only searches the specified group; bare name = root group);
+        /// if a bare name misses, search all groups in the PLC (block names are unique across a PLC).
         /// </summary>
         private PlcBlock? FindBlockLoose(string softwarePath, string blockPath)
         {
@@ -877,7 +880,7 @@ namespace TiaMcpServer.Siemens
             return Walk(plc.BlockGroup);
         }
 
-        /// <summary>数据类型：同 FindBlockLoose 的规则。</summary>
+        /// <summary>Data types: same lookup rule as FindBlockLoose.</summary>
         private global::Siemens.Engineering.SW.Types.PlcType? FindTypeLoose(string softwarePath, string typePath)
         {
             var t = GetType(softwarePath, typePath);
@@ -894,7 +897,7 @@ namespace TiaMcpServer.Siemens
             return Walk(plc.TypeGroup);
         }
 
-        /// <summary>同一编号空间里（OB / FB / FC / 所有 DB）是否已有这个号，返回占用者路径。按名字排除自己（Openness 代理对象不能按引用比）。</summary>
+        /// <summary>Checks whether a number is already used within the same numbering family (OB/FB/FC/all DBs), returning the owner path. Excludes self by name (Openness proxies cannot be compared by reference).</summary>
         private string? NumberClash(string softwarePath, PlcBlock self, int number)
         {
             var plc = GetPlcSoftware(softwarePath);
@@ -914,8 +917,8 @@ namespace TiaMcpServer.Siemens
 
         // ─────────────────────────────────────────────────────────────── CompileHardware
         /// <summary>
-        /// 编译一台设备的硬件组态。ICompilable 从设备本身取，取不到再从它的设备项（CPU 等，深两层）取；
-        /// 走过的每一层都记下来，取不到就把这串报出去。
+        /// Compiles the hardware configuration of a device. Probes ICompilable on the device itself first,
+        /// then on its device items (CPU etc., two levels deep); records every probed level on failure.
         /// </summary>
         public (global::Siemens.Engineering.Compiler.CompilerResult Result, string Target) CompileHardware(string devicePath)
         {
@@ -982,8 +985,8 @@ namespace TiaMcpServer.Siemens
             if (p != null) throw new PortalException(PortalErrorCode.InvalidParams, "ArchiveProject: " + p);
             var dir = new DirectoryInfo(targetDirectory);
             if (!dir.Exists) dir.Create();
-            // Archive 的 targetName 就是最终文件名，TIA 不补扩展名（传 'x' 就生成无扩展名的 x，
-            // 双击打不开、TIA「恢复」也不认）。按工程文件扩展名补 .zapNN。
+            // Project.Archive uses targetName as the final filename without appending an extension
+            // (passing 'x' creates an extensionless file). Append .zapNN based on the project file extension.
             string projExt = "";
             try { projExt = Path.GetExtension(project.Path?.FullName ?? ""); } catch { }
             var fileName = EverydayEditSpec.ArchiveFileName(name, projExt);

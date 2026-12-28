@@ -127,9 +127,8 @@ namespace TiaMcpServer.Siemens
             {
                 var names = GetAllPlcSoftware().Select(p => p.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList();
                 var paths = names.Count > 0 ? " Available PLC paths: " + string.Join(", ", names) : string.Empty;
-                // 附上设备树遍历中被吞掉的真因：路径其实是对的、只是遍历半途抛了的那种情况，
-                // 光报 "Available PLC paths" 会把用户引去改一个本来就没错的参数。
-                // 遍历正常时 DeviceScanErrorSuffix() 返回空串，消息与以前逐字节相同。
+                // Append any swallowed device-tree traversal error so valid paths aren't blamed.
+                // DeviceScanErrorSuffix() is empty when traversal succeeded normally.
                 return paths + DeviceScanErrorSuffix();
             }
             catch { return DeviceScanErrorSuffix(); }
@@ -137,7 +136,7 @@ namespace TiaMcpServer.Siemens
 
         /// <summary>
         /// List every PLC tag table, including the ones nested in user groups. Tables inside a group
-        /// come back group-qualified ("驱动/变频器变量表"); root-level tables keep their bare name.
+        /// come back group-qualified ("Drives/VfdTags"); root-level tables keep their bare name.
         /// Returns null only when the PLC software itself cannot be resolved.
         /// </summary>
         /// <remarks>
@@ -153,7 +152,7 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 同上，外加一份「走过了什么」的诊断。空清单时它是唯一的证据来源。
+        /// Same as above, plus traversal diagnostics to explain empty lists.
         /// </summary>
         public List<string>? GetPlcTagTables(string softwarePath, out TagTableWalkDiagnostics diagnostics)
         {
@@ -234,13 +233,8 @@ namespace TiaMcpServer.Siemens
 
 
         /// <summary>
-        /// 枚举变量表时**顺手记下走过了什么**，专门给「返回空清单」这种情况用。
-        ///
-        /// 为什么要有它：空清单有三种完全不同的成因 —— 这个 PLC 确实没有表、
-        /// TagTables 属性在这个版本上叫别的名字、读属性时抛了异常被吞掉。
-        /// 三者返回的东西一模一样，调用方（和维护者）无从分辨，
-        /// 用户报「V20 上枚举返回空但删除工具能找到同一张表」时，我们手上没有任何证据。
-        /// 有了这几行，空清单至少能自证是哪一种。
+        /// Records traversal diagnostics while enumerating tag tables so an empty list can distinguish
+        /// "genuinely no tables" from missing/throwing TagTables properties across TIA versions.
         /// </summary>
         public sealed class TagTableWalkDiagnostics
         {
@@ -260,8 +254,7 @@ namespace TiaMcpServer.Siemens
             if (!visited.Add(group)) return;
             if (diag != null) diag.GroupsVisited++;
 
-            // 直接反射一次，把「属性不存在」「读属性抛了」「读到了但是 null」分开记。
-            // TryGetPropertyValue 会把这三种全折成 null —— 那正是空清单无法自证的根因。
+            // Reflect directly so "property missing", "getter threw", and "returned null" are recorded distinctly.
             object? tables = null;
             if (diag != null && string.IsNullOrEmpty(prefix))
             {
@@ -269,7 +262,7 @@ namespace TiaMcpServer.Siemens
                     BindingFlags.Public | BindingFlags.Instance);
                 if (prop == null)
                 {
-                    diag.Notes.Add("根组上没有 TagTables 属性（type=" + group.GetType().Name + "）");
+                    diag.Notes.Add("Root group has no TagTables property (type=" + group.GetType().Name + ")");
                 }
                 else
                 {
@@ -278,10 +271,10 @@ namespace TiaMcpServer.Siemens
                     catch (Exception ex)
                     {
                         diag.TagTablesPropertyError = ex.GetBaseException().Message;
-                        diag.Notes.Add("读 TagTables 抛异常：" + diag.TagTablesPropertyError);
+                        diag.Notes.Add("Reading TagTables threw: " + diag.TagTablesPropertyError);
                     }
                     if (tables == null && diag.TagTablesPropertyError == null)
-                        diag.Notes.Add("TagTables 属性存在但取到 null");
+                        diag.Notes.Add("TagTables property exists but returned null");
                 }
             }
             else
@@ -1295,9 +1288,8 @@ namespace TiaMcpServer.Siemens
         public List<JsonObject> GetTechnologyObjects(string softwarePath)
         {
             var result = new List<JsonObject>();
-            // 这三条原来都返回空列表，工具层于是报「在 'XXX' 里找到 0 个技术对象」——
-            // 「没连项目」「路径写错」「枚举炸了」全被说成了「这个 PLC 没有技术对象」。
-            // 空列表只有一个合法含义：**解析到了这个 PLC，它确实没有 TO**。
+            // Previously returned empty list for "no project", "bad path", and "enumeration threw".
+            // Empty list strictly means the PLC resolved and genuinely has zero technology objects.
             if (IsProjectNull())
             {
                 throw new PortalException(PortalErrorCode.InvalidState,
@@ -1335,8 +1327,7 @@ namespace TiaMcpServer.Siemens
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "GetTechnologyObjects failed for {SoftwarePath}", softwarePath);
-                // 原来吞掉异常返回已收集的部分 —— 「少了几个 TO」比「一个都没有」更难发现，
-                // 因为它看起来完全正常。
+                // Never return a partial list as complete when enumeration throws.
                 throw new PortalException(PortalErrorCode.OpennessError,
                     $"GetTechnologyObjects failed halfway through '{softwarePath}': {ex.Message}. "
                     + "The list would have been INCOMPLETE, so it is not returned.", null, ex);
@@ -1478,9 +1469,7 @@ namespace TiaMcpServer.Siemens
             var softwareContainer = GetSoftwareContainer(softwarePath);
             if (softwareContainer?.Software == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"HMI software not found: {softwarePath}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1514,9 +1503,7 @@ namespace TiaMcpServer.Siemens
             var softwareContainer = GetSoftwareContainer(softwarePath);
             if (softwareContainer?.Software == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"HMI software not found: {$"{softwarePath}:{screenName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1526,9 +1513,7 @@ namespace TiaMcpServer.Siemens
             var screen = TryFindScreenByName(sw, screenName);
             if (screen == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"Screen not found: {$"{softwarePath}:{screenName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1561,9 +1546,7 @@ namespace TiaMcpServer.Siemens
             var softwareContainer = GetSoftwareContainer(softwarePath);
             if (softwareContainer?.Software == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"HMI software not found: {$"{softwarePath}:{tagTableName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1573,9 +1556,7 @@ namespace TiaMcpServer.Siemens
             var table = TryFindHmiTagTable(sw, tagTableName);
             if (table == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"Tag table not found: {$"{softwarePath}:{tagTableName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1608,9 +1589,7 @@ namespace TiaMcpServer.Siemens
             var sc = GetSoftwareContainer(softwarePath);
             if (sc?.Software == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"HMI software not found: {$"{softwarePath}:{tagTableName}:{tagName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1620,9 +1599,7 @@ namespace TiaMcpServer.Siemens
             var table = TryFindHmiTagTable(sw, tagTableName);
             if (table == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"Tag table not found: {$"{softwarePath}:{tagTableName}:{tagName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1631,9 +1608,7 @@ namespace TiaMcpServer.Siemens
             var tagsComp = table.GetType().GetProperty("Tags")?.GetValue(table);
             if (tagsComp == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"tagTable.Tags not found: {$"{softwarePath}:{tagTableName}:{tagName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1657,14 +1632,11 @@ namespace TiaMcpServer.Siemens
             }
             catch { }
 
-            // 原来这里还有一次 TryFindByNameInCollection(tagsComp, Array.Empty<string>(), tagName) 的"兜底"，
-            // 该方法只遍历 propertyHints，空数组＝循环体一次不进＝恒返回 null，纯死代码，已删。
+            // Removed dead fallback TryFindByNameInCollection(tagsComp, Array.Empty<string>(), tagName).
 
             if (tagObj == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"Tag not found: {$"{softwarePath}:{tagTableName}:{tagName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1697,9 +1669,7 @@ namespace TiaMcpServer.Siemens
             var sc = GetSoftwareContainer(softwarePath);
             if (sc?.Software == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"HMI software not found: {$"{softwarePath}:{screenName}:{itemName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1709,9 +1679,7 @@ namespace TiaMcpServer.Siemens
             var screen = TryFindScreenByName(sw, screenName);
             if (screen == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"Screen not found: {$"{softwarePath}:{screenName}:{itemName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1720,9 +1688,7 @@ namespace TiaMcpServer.Siemens
             var itemsComp = screen.GetType().GetProperty("ScreenItems")?.GetValue(screen);
             if (itemsComp == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"screen.ScreenItems not found: {$"{softwarePath}:{screenName}:{itemName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1748,9 +1714,7 @@ namespace TiaMcpServer.Siemens
 
             if (itemObj == null)
             {
-                // 「找不到」返回一条正常响应 + 空成员表，调用方看到的是 isError=false，
-                // 会把「我路径写错了」记成「这个对象确实没有任何成员」。Describe 系工具正是
-                // 用来摸索路径的，摸错必须响。
+                // "Not found" must fail explicitly rather than returning an empty member table with isError=false.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"Screen item not found: {$"{softwarePath}:{screenName}:{itemName}"}. Resolve the exact path first "
                     + "(GetProjectTree / GetDevices / GetHmiScreens / GetHmiTagTables).");
@@ -1769,7 +1733,7 @@ namespace TiaMcpServer.Siemens
         public ResponseMessage EnsureStartStopUnifiedHmi(
             string hmiSoftwarePath,
             string screenName = "Main",
-            string tagTableName = "默认变量表",
+            string tagTableName = "Default tag table",
             string plcName = "PLC_1",
             string connectionName = "HMI_Connection_1")
         {
@@ -1886,7 +1850,7 @@ namespace TiaMcpServer.Siemens
                     try
                     {
                         // find existing
-                        // 去掉 ?? TryFindByNameInCollection(tagsComp, Array.Empty<string>(), ...)：空 hints 恒返回 null。
+                        // Removed dead ?? TryFindByNameInCollection(tagsComp, Array.Empty<string>(), ...).
                         var exists = FindExistingByName(tagsComp, tn);
                         if (exists != null)
                         {
@@ -2190,7 +2154,7 @@ namespace TiaMcpServer.Siemens
                         var txtH = hdrTitle.GetType().GetProperty("Text")?.GetValue(hdrTitle);
                         if (txtH != null)
                         {
-                            TrySetProperty(txtH, "Item", "MCP 验证 · 起停与状态");
+                            TrySetProperty(txtH, "Item", "MCP Verify - Start/Stop & Status");
                             TrySetProperty(txtH, "HorizontalAlignment", "Left");
                         }
 
@@ -2207,7 +2171,7 @@ namespace TiaMcpServer.Siemens
                         var txt = btnStart.GetType().GetProperty("Text")?.GetValue(btnStart);
                         if (txt != null)
                         {
-                            TrySetProperty(txt, "Item", "启动 (Start)");
+                            TrySetProperty(txt, "Item", "Start");
                             TrySetProperty(txt, "HorizontalAlignment", "Center");
                         }
                     }
@@ -2222,7 +2186,7 @@ namespace TiaMcpServer.Siemens
                         var txt = btnStop.GetType().GetProperty("Text")?.GetValue(btnStop);
                         if (txt != null)
                         {
-                            TrySetProperty(txt, "Item", "停止 (Stop)");
+                            TrySetProperty(txt, "Item", "Stop");
                             TrySetProperty(txt, "HorizontalAlignment", "Center");
                         }
                     }
@@ -2730,7 +2694,7 @@ namespace TiaMcpServer.Siemens
                 var tags = TryGetPropertyValue(tagTable, "Tags");
                 if (tags == null) throw new InvalidOperationException($"Tags collection not found on tag table '{tagTableName}'.");
 
-                // 去掉 ?? TryFindByNameInCollection(tags, Array.Empty<string>(), ...)：空 hints 恒返回 null。
+                // Removed dead ?? TryFindByNameInCollection(tags, Array.Empty<string>(), ...).
                 var tag = FindExistingByName(tags, tagName);
                 var action = "exists";
                 if (tag == null)
@@ -2769,8 +2733,8 @@ namespace TiaMcpServer.Siemens
         public ModelContextProtocol.ResponseObjectDescribe EnsureUnifiedHmiConnection(string hmiSoftwarePath, string connectionName = "HMI_Connection_1", string plcName = "PLC_1")
         {
             var sw = ResolveHmiSoftwareOrThrow(hmiSoftwarePath);
-            // 经典 WinCC 面板（精简 / 精智，含二代）：软件层 ConnectionComposition 没有 Create。
-            // V21 走硬件层接口建得出来（issue #13 用户指出、真机复现）；V20 没有那个接口。
+            // Classic WinCC panels (Basic/Comfort): software-layer ConnectionComposition has no Create.
+            // V21 creates them via the hardware-layer API (issue #13); V20 lacks that API.
             var isClassic = string.Equals(sw.GetType().Name, "HmiTarget", StringComparison.Ordinal);
 #if !TIA_V20
             if (isClassic) return EnsureClassicHmiConnection(hmiSoftwarePath, connectionName, plcName);
@@ -2778,14 +2742,14 @@ namespace TiaMcpServer.Siemens
             var connections = TryGetPropertyValue(sw, "Connections");
             if (connections == null) throw new InvalidOperationException($"Connections collection not found on HMI software '{hmiSoftwarePath}'.");
 
-            // 去掉 ?? TryFindByNameInCollection(connections, Array.Empty<string>(), ...)：空 hints 恒返回 null。
+            // Removed dead ?? TryFindByNameInCollection(connections, Array.Empty<string>(), ...).
             var connection = FindExistingByName(connections, connectionName);
             var created = false;
             var hwNote = string.Empty;
 #if !TIA_V20
             if (connection == null)
             {
-                // 先走硬件层：建出来是集成连接（Partner 有值，符号绑定可用）。建不成退回软件层（非集成），原因写进消息。
+                // Try hardware layer first (creates an integrated connection with Partner populated); fall back to software layer with reason.
                 var hw = TryCreateHardwareHmiConnection(hmiSoftwarePath, plcName, connectionName);
                 if (hw.Created)
                 {
@@ -2811,7 +2775,7 @@ namespace TiaMcpServer.Siemens
                 var create = connections.GetType().GetMethod("Create", new[] { typeof(string) });
                 if (create == null) throw new InvalidOperationException($"Create(string) not found on {connections.GetType().FullName}.");
                 try { connection = InvokeCreate(create, connections, new object[] { connectionName }); }
-                // 硬件层的失败原因（常见：同一对设备已有连接）比软件层那句 "Error when calling method 'Create'" 有用得多，别丢。
+                // Preserve hardware-layer failure reason (e.g. duplicate connection) — more useful than generic software Create error.
                 catch (Exception ex) when (hwNote.Length > 0)
                 {
                     throw new InvalidOperationException(hwNote + $"The software-level create failed too: {(ex.InnerException ?? ex).Message}", ex);
@@ -2828,8 +2792,8 @@ namespace TiaMcpServer.Siemens
             // Driver last so partner binding cannot clobber S7-1200/1500 selection.
             TryConfigureUnifiedHmiCommunicationDriver(connection, plcName);
             ValidateUnifiedHmiCommunicationDriver(connection, partner.Family);
-            // 原来到这里就报 "ensured"（issue #50）：伙伴写不进去（只读）没人读回，DisabledAtStartup 仍是
-            // Openness 默认的 True（运行时不连），InitialAddress 仍是写死的 192.168.0.1/.2 —— 编译 0 错、画面永远不刷新。
+            // Previously reported "ensured" here even though Partner is read-only, DisabledAtStartup defaulted to True,
+            // and InitialAddress still held hardcoded 192.168.0.1/.2 (issue #50).
             var runtime = EnsureUnifiedConnectionRuntime(connection, hmiSoftwarePath, plcName);
             var state = created ? "created" : "exists";
             if (!runtime.DisabledAtStartupOk || (!runtime.PeerAddressOk && !runtime.PeerAddressUnknown))
@@ -3216,22 +3180,19 @@ namespace TiaMcpServer.Siemens
                 meta["setGlobalDefinitionAreaScriptCode"] = setGlobalCode;
                 meta["setAsync"] = setAsync;
 
-                // 写不进去就到此为止：ScriptCode 都没落下，再去跑 SyntaxCheck 只是拿一个
-                // 已知会弄崩 V21 的调用，去检查一份根本不存在的脚本。这个判断以前排在
-                // SyntaxCheck 之后，等于先冒一次崩溃风险，才发现这一步本来就该失败。
+                // Stop here if ScriptCode could not be written instead of calling SyntaxCheck (which can crash V21).
                 if (!setScriptCode)
                 {
                     throw new InvalidOperationException($"ScriptCode property could not be written on {script.GetType().FullName}.");
                 }
 
-                // SyntaxCheck 默认不跑（issue #36）：TIA V21 上对 Unified 的 Script 对象调
-                // SyntaxCheck() 会偶发抛 NonRecoverableException 并带走整个 Portal 进程，
-                // 脚本已写进内存却随进程一起丢掉。检查是可选的增值动作，不该让「写脚本」
-                // 这件必须成功的事去赌它。需要证据的调用方显式传 syntaxCheck: true。
+                // SyntaxCheck defaults to off (issue #36): calling SyntaxCheck() on Unified Script objects in
+                // TIA V21 occasionally throws NonRecoverableException and kills the Portal process, losing unsaved
+                // script edits. Opt in explicitly with syntaxCheck: true.
                 meta["syntaxCheckRequested"] = syntaxCheck;
                 if (!syntaxCheck)
                 {
-                    // 不发 syntaxErrorCount：缺席必须读成「没查」，而不是「查了 0 个错」。
+                    // Omit syntaxErrorCount so absence means "not checked", not "0 errors".
                     meta["syntaxCheckStatus"] = "skipped";
                     meta["syntaxCheckSkippedReason"] =
                         "SyntaxCheck was not run (default). On TIA V21 it can crash the Portal process " +
@@ -3260,7 +3221,7 @@ namespace TiaMcpServer.Siemens
                         }
                         else
                         {
-                            // 这个 Script 类型上根本没有 SyntaxCheck 方法，同样不是「0 个错」。
+                            // No SyntaxCheck method on this Script type — also not "0 errors".
                             meta["syntaxCheckStatus"] = "unavailable";
                             meta["syntaxCheckSkippedReason"] = $"No SyntaxCheck() method on {script.GetType().FullName}.";
                         }
@@ -3271,8 +3232,7 @@ namespace TiaMcpServer.Siemens
                         meta["syntaxCheckStatus"] = "faulted";
                         meta["syntaxError"] = $"{real.GetType().FullName}: {real.Message}";
 
-                        // NonRecoverableException 不是「这一步没做成」，是 Portal 进程已经没了。
-                        // 刚写进去的 ScriptCode 没保存就随进程消失，这时候再返回 Success 是在撒谎。
+                        // NonRecoverableException means the Portal process is gone (unsaved ScriptCode lost); never return Success.
                         if (ModelContextProtocol.PortalFailureClassifier.IsPortalProcessLost(real))
                         {
                             throw new InvalidOperationException(
@@ -4005,7 +3965,7 @@ namespace TiaMcpServer.Siemens
                 };
             }
 
-            var status = string.IsNullOrWhiteSpace(connection) || connection.IndexOf("internal", StringComparison.OrdinalIgnoreCase) >= 0 || connection.IndexOf("内部", StringComparison.OrdinalIgnoreCase) >= 0
+            var status = string.IsNullOrWhiteSpace(connection) || connection.IndexOf("internal", StringComparison.OrdinalIgnoreCase) >= 0 || connection.IndexOf("interna", StringComparison.OrdinalIgnoreCase) >= 0
                 ? "InternalOnly"
                 : "Unverified";
             return new UnifiedHmiTagBindingReadback
@@ -4415,7 +4375,7 @@ namespace TiaMcpServer.Siemens
                     var n = TryGetPropertyValue(info, "Name")?.ToString() ?? string.Empty;
                     if (string.IsNullOrWhiteSpace(n)) continue;
                     var nu = n.ToUpperInvariant();
-                    if (!nu.Contains("COMMUNICATIONDRIVER") && !nu.Contains("DRIVER") && !n.Contains("通信")) continue;
+                    if (!nu.Contains("COMMUNICATIONDRIVER") && !nu.Contains("DRIVER") && !nu.Contains("COMUNICAC")) continue;
                     foreach (var driver in driverCandidates)
                     {
                         try
@@ -4772,7 +4732,7 @@ namespace TiaMcpServer.Siemens
             var connections = TryGetPropertyValue(sw, "Connections");
             if (connections == null) throw new PortalException(PortalErrorCode.NotFound, $"HMI Connections collection not found on '{softwarePath}'");
 
-            // 去掉 ?? TryFindByNameInCollection(connections, Array.Empty<string>(), ...)：空 hints 恒返回 null。
+            // Removed dead ?? TryFindByNameInCollection(connections, Array.Empty<string>(), ...).
             var connection = FindExistingByName(connections, connectionName);
             if (connection == null) throw new PortalException(PortalErrorCode.NotFound, $"HMI connection not found: {connectionName}");
 
@@ -4810,7 +4770,7 @@ namespace TiaMcpServer.Siemens
                 ?? FindTypeBySuffix("Communication.Connection");
             sb.AppendLine("ConnectionType=" + (connectionType?.FullName ?? "<not found>"));
 
-            // 去掉 ?? TryFindByNameInCollection(connections, Array.Empty<string>(), ...)：空 hints 恒返回 null。
+            // Removed dead ?? TryFindByNameInCollection(connections, Array.Empty<string>(), ...).
             var existing = FindExistingByName(connections, connectionName);
             if (existing != null)
             {
@@ -4877,7 +4837,7 @@ namespace TiaMcpServer.Siemens
                 }
             }
 
-            // 去掉 ?? TryFindByNameInCollection(connections, Array.Empty<string>(), ...)：空 hints 恒返回 null。
+            // Removed dead ?? TryFindByNameInCollection(connections, Array.Empty<string>(), ...).
             created ??= FindExistingByName(connections, connectionName);
             if (created == null)
             {
@@ -6035,8 +5995,7 @@ namespace TiaMcpServer.Siemens
 
         private static object? ResolvePlcWatchAndForceTableGroup(object plc)
         {
-            // 只解析“监控与强制表”的容器对象；后续只读取 WatchTables，不读取 ForceTables。
-            // TIA V21 的真实属性名通常是 WatchAndForceTableGroup，早期猜测的 WatchTables 不覆盖这个层级。
+            // Resolve only the WatchAndForceTableGroup container; subsequent reads inspect WatchTables only (not ForceTables).
             return TryGetPropertyValue(
                 plc,
                 "WatchAndForceTableGroup",
@@ -7094,7 +7053,7 @@ namespace TiaMcpServer.Siemens
             if (software == null)
                 throw new PortalException(PortalErrorCode.NotFound, $"SoftwareContainer or Software not found for path '{softwarePath}'");
 
-            // 走过的每一层都记下来：找不到时把这串报出去，下一个人不用再猜层级。
+            // Record every traversed level so diagnostics show the exact hierarchy if not found.
             var probed = new List<string>();
 
             ICompilable? Probe(object? candidate, string kind)
@@ -7107,7 +7066,7 @@ namespace TiaMcpServer.Siemens
                 }
                 catch (Exception ex)
                 {
-                    // 代理对象可能已失效；这一层探不了不代表上一层探不了，记下继续往上。
+                    // Proxy may be invalidated; continue climbing to parent levels.
                     probed.Add($"{kind}(threw {ex.GetType().Name})");
                     return null;
                 }
@@ -7122,8 +7081,7 @@ namespace TiaMcpServer.Siemens
                 return direct;
             }
 
-            // 从软件容器往上爬。上限 8 层纯属防御：真实层级是 3~4 层，
-            // 加个上限只是不想在代理对象出怪时把自己转死在循环里。
+            // Walk up from software container; depth cap 8 is purely defensive against anomalous proxies (real depth is 3-4).
             object? node = softwareContainer;
             for (int depth = 0; node != null && depth < 8; depth++)
             {

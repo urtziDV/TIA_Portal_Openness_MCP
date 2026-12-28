@@ -16,9 +16,9 @@ namespace TiaMcpServer.Siemens
     {
         public ResponseOnlineState GetOnlineState(string softwarePath)
         {
-            // 这两条原来都返回 State="Offline"。那是**给一个没测过的问题一个确定的答案**：
-            // 调用方读 isOnline=false 会当成「已确认这台 PLC 不在线」，而真相是
-            // 「没连项目」或「路径写错，压根没这台 PLC」。比不回答更糟。
+            // These two previously returned State="Offline" — giving a definite answer to an unmeasured
+            // question. Callers reading isOnline=false would assume the PLC is offline when actually no project
+            // is open or the path does not exist.
             if (IsProjectNull())
             {
                 throw new PortalException(PortalErrorCode.InvalidState,
@@ -39,8 +39,7 @@ namespace TiaMcpServer.Siemens
                 var provider = ResolvePlcService<OnlineProvider>(softwarePath, plcSoftware);
                 if (provider == null)
                 {
-                    // 服务拿不到 = 测不了，不是"离线"。用 Unknown 如实表达（本文件下方
-                    // 的异常分支早就是这么写的，这里跟它对齐）。
+                    // Missing service means undetermined, not "offline" — report Unknown honestly.
                     return new ResponseOnlineState
                     {
                         State = "Unknown",
@@ -73,9 +72,9 @@ namespace TiaMcpServer.Siemens
 
         public ResponseOnlineState GoOnline(string softwarePath, string? ipAddress = null, string? password = null)
         {
-            // 这两条原来都返回 State="Offline"。那是**给一个没测过的问题一个确定的答案**：
-            // 调用方读 isOnline=false 会当成「已确认这台 PLC 不在线」，而真相是
-            // 「没连项目」或「路径写错，压根没这台 PLC」。比不回答更糟。
+            // These two previously returned State="Offline" — giving a definite answer to an unmeasured
+            // question. Callers reading isOnline=false would assume the PLC is offline when actually no project
+            // is open or the path does not exist.
             if (IsProjectNull())
             {
                 throw new PortalException(PortalErrorCode.InvalidState,
@@ -96,8 +95,7 @@ namespace TiaMcpServer.Siemens
                 var provider = ResolvePlcService<OnlineProvider>(softwarePath, plcSoftware);
                 if (provider == null)
                 {
-                    // 服务拿不到 = 测不了，不是"离线"。用 Unknown 如实表达（本文件下方
-                    // 的异常分支早就是这么写的，这里跟它对齐）。
+                    // Missing service means undetermined, not "offline" — report Unknown honestly.
                     return new ResponseOnlineState
                     {
                         State = "Unknown",
@@ -172,10 +170,10 @@ namespace TiaMcpServer.Siemens
 
         public ResponseMessage GoOffline(string softwarePath)
         {
-            // 下线失败必须看得见。原来这三条都返回一条 isError=false 的普通消息，
-            // 其中 provider 为 null 那条更是**什么都没做**却回一句「is now offline」——
-            // 调用方据此认为在线会话已经断开，实际它还挂着：后续 CompileSoftware / Export*
-            // 会被「not permitted in online mode」挡住，现场 CPU 的编程连接也一直被占。
+            // Offline failures must be visible. Previously these three branches returned a normal
+            // isError=false message (and null provider even claimed "is now offline" without doing
+            // anything), tricking callers into thinking the online session was closed while it remained
+            // open and blocked CompileSoftware / Export*.
             if (IsProjectNull())
             {
                 throw new PortalException(PortalErrorCode.InvalidState,
@@ -270,9 +268,9 @@ namespace TiaMcpServer.Siemens
 
         public ResponseCompare CompareSoftwareToOnline(string softwarePath, int maxDepth = 4, int maxEntries = 200)
         {
-            // 这两条原来返回 Entries=null / Summary=null 的普通响应，调用方读到的是
-            // 「0 处差异」→ 得出「在线离线一致，不用下载」。本工具的全部价值就是回答
-            // 「要不要下载」，把「没比成」说成「一致」是这里能犯的最贵的错。
+            // These two previously returned a normal response with Entries=null / Summary=null, which
+            // callers read as "0 differences -> offline and online match, no download needed". Never report
+            // "could not compare" as "identical".
             if (IsProjectNull())
             {
                 throw new PortalException(PortalErrorCode.InvalidState,
@@ -322,11 +320,10 @@ namespace TiaMcpServer.Siemens
                     Truncated = truncated
                 };
             }
-            // 比对**失败**时原来返回一条 isError=false 的普通 ResponseCompare：
-            // Entries=null、Summary=null，调用方读到的又是「0 处差异」→「一致，不用下载」。
-            // 而 TargetInvocationException 那一路还硬写 IsOnline=true —— 实测拿到的正是
-            // 「The operation is not permitted in offline mode」，即根本没在线，
-            // 消息和字段自相矛盾。比不出来就是比不出来，必须抛。
+            // Compare **failures** previously returned a normal isError=false ResponseCompare with
+            // Entries=null / Summary=null ("0 differences -> identical"), and the TargetInvocationException
+            // branch even hardcoded IsOnline=true while returning "The operation is not permitted in offline mode".
+            // Always throw when comparison could not be performed.
             catch (TargetInvocationException tie) when (tie.InnerException != null)
             {
                 _logger?.LogError(tie.InnerException, "CompareSoftwareToOnline failed for {SoftwarePath}", softwarePath);
@@ -369,10 +366,9 @@ namespace TiaMcpServer.Siemens
             else summary[status] = 1;
 
             // Skip "Equal"/"None" entries; only report differences
-            // 实测出现过的真差异状态："RightMissing"（只在离线侧，没下载过）、
-            // "FolderContentsDifferent"；同族还有 "LeftMissing" / "ObjectsDifferent"。
-            // 以 "Identical" 结尾的状态是**一致**，漏掉这一条会把一致报成
-            // 「Compare complete: N differences」，诱发一次不必要的下载。
+            // Observed real difference states: "RightMissing" (offline only, never downloaded),
+            // "FolderContentsDifferent", "LeftMissing", "ObjectsDifferent".
+            // States ending in "Identical" mean equal; forgetting that would falsely trigger downloads.
             bool isDifference = status != "Equal" && status != "None" && status != "Unknown"
                 && !status.EndsWith("Identical", StringComparison.Ordinal);
             if (depth > 0 && isDifference)

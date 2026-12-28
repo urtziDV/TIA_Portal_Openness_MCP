@@ -14,47 +14,44 @@ using System.Threading.Tasks;
 namespace TiaMcpServer.ModelContextProtocol
 {
     // ───────────────────────────────────────────────────────────────────────────
-    //  大响应寄存的接线层 —— 判定与切片在零依赖的 ExportStore.cs（那份能单测）。
+    //  Wiring layer for large-response staging — decision and slicing live in zero-dependency ExportStore.cs (unit-testable).
     //
-    //  为什么包在注册处而不是往每个工具里加限长：
-    //  一个个加，漏掉一个就是一次几万字符灌进上下文，而且新增工具必然会忘。包在
-    //  注册处是**结构性**的 —— 工具进不了工具表就到不了模型手里，进了就必然过这
-    //  一层。
+    //  Why wrap at registration time instead of adding length limits to each tool:
+    //  adding one-by-one guarantees missing some and forgetting every new tool. Wrapping at registration is **structural**:
+    //  a tool cannot reach the model without passing through this layer.
     //
-    //  保守原则：结果的形状只要不是「恰好一个文本块」，就**原样放行**不做任何处理。
-    //  宁可漏掉一次瘦身，也不能把一个本来能用的响应改坏。
+    //  Conservative rule: whenever a result is not "exactly one text block", pass it through **unchanged**.
+    //  Better to miss one shrink opportunity than corrupt a working response.
     //
-    //  StructuredContent 必须一起换掉。只换文本块的话，带结构化输出的宿主拿到的
-    //  仍是整份原文，上下文一点没省 —— 而你看着响应里的 truncated=true 会以为省了。
+    //  StructuredContent must be replaced too. Replacing only the text block leaves hosts with structured output
+    //  receiving the entire original payload — saving zero context while truncated=true claims it did.
     //
-    //  ⚠ 与闭源线的差异：本线的 ResponseMessage 只有 Message + Meta，没有三态
-    //  ResponseOutcome 契约，也没有审计包装层。所以这里的失败一律按本线既有写法
-    //  抛 McpException（见 McpServer.Blocks.cs），成功才正常返回 ResponseMessage。
+    //  Note: ResponseMessage here has only Message + Meta (no three-state ResponseOutcome contract or audit wrapper),
+    //  so failures throw McpException (same as McpServer.Blocks.cs) and only success returns ResponseMessage.
     // ───────────────────────────────────────────────────────────────────────────
     public static partial class McpServer
     {
-        /// <summary>超过这个字符数就寄存并只回头部。0 或负数表示不限。</summary>
+        /// <summary>Stage responses larger than this character count and return only the head. 0 or negative = unlimited.</summary>
         public const int DefaultMaxResponseChars = 20000;
 
-        // 分页工具自身不能被这一层处理：它们的输出本来就是按 offset 夹紧过的，
-        // 再包一层只会套娃出一个永远翻不到底的句柄。
+        // Pagination tools must not be wrapped by this layer: their output is already clamped by offset,
+        // so wrapping them would create nested handles that can never reach the end.
         //
-        // 比较器必须是 OrdinalIgnoreCase，不能是 Ordinal：CallTool 的工具名映射建在
-        // OrdinalIgnoreCase 上（McpServer.ToolBridge.cs 的 AllToolMethods），所以
-        // CallTool(name="getexport") 会**成功派发**到 GetExport；这里若按大小写敏感匹配
-        // 就漏判，正好给分页结果再套一层句柄。
+        // Comparer must be OrdinalIgnoreCase, not Ordinal: CallTool's tool map uses OrdinalIgnoreCase
+        // (AllToolMethods in McpServer.ToolBridge.cs), so CallTool(name="getexport") **dispatches** to GetExport;
+        // a case-sensitive check here would miss it and wrap a paginated slice in another handle.
         private static readonly HashSet<string> ExportToolNames =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "GetExport", "ListExports", "SaveExport", "DeleteExport", "ClearExports"
             };
 
-        /// <summary>是不是分页工具自身。</summary>
+        /// <summary>Whether this name is one of the pagination tools itself.</summary>
         internal static bool IsExportTool(string? name) =>
             name != null && ExportToolNames.Contains(name);
 
-        /// <summary>解析本次会话的阈值。TIA_MCP_MAX_RESPONSE_CHARS 覆盖默认值；
-        /// 写不成数字就用默认值 —— 一个手滑的环境变量不该把限长悄悄关掉。</summary>
+        /// <summary>Resolve this session's threshold. TIA_MCP_MAX_RESPONSE_CHARS overrides default;
+        /// unparseable values fall back to default so a typo never silently disables capping.</summary>
         public static int ResolvedMaxResponseChars()
         {
             var raw = Environment.GetEnvironmentVariable("TIA_MCP_MAX_RESPONSE_CHARS");
@@ -62,7 +59,7 @@ namespace TiaMcpServer.ModelContextProtocol
             return DefaultMaxResponseChars;
         }
 
-        /// <summary>给每个工具包上大响应寄存层。签名固定：Program.cs / WrapTools 按这个形状调。</summary>
+        /// <summary>Wrap every tool with the large-response staging layer. Fixed signature called by Program.cs / WrapTools.</summary>
         public static IList<McpServerTool> WrapWithResponseGuard(IList<McpServerTool> tools)
         {
             if (tools == null) return new List<McpServerTool>();
@@ -71,13 +68,13 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 if (t == null) continue;
                 var name = t.ProtocolTool?.Name;
-                // 分页工具不寄存（见上），但同样要去掉多余的转义。
+                // Pagination tools are not staged (see above), but still strip redundant JSON escaping.
                 outList.Add(new ResponseGuardTool(t, shrink: !(name != null && ExportToolNames.Contains(name))));
             }
             return outList;
         }
 
-        // ── 对模型暴露的分页工具 ────────────────────────────────────────────
+        // ── Pagination tools exposed to the model ───────────────────────────
 
         [McpServerTool(Name = "GetExport"), Description(
             "[L1][Exports] Read one page of a large response that was parked under an export handle. "
@@ -92,8 +89,8 @@ namespace TiaMcpServer.ModelContextProtocol
             [Description("offset: character index to start at; use the previous page's nextOffset. 0 = beginning")] int offset = 0,
             [Description("length: how many characters to return. 0 or omitted = this session's response limit.")] int length = 0)
         {
-            // 默认跟随本会话阈值，别硬编码 20000：把 TIA_MCP_MAX_RESPONSE_CHARS 调小的人，
-            // 本意就是每次少给点，硬编码等于把这个配置整个绕过去。
+            // Follow this session's threshold rather than hardcoding 20000: callers lowering TIA_MCP_MAX_RESPONSE_CHARS
+            // want smaller pages, and hardcoding would bypass that setting.
             if (length <= 0)
             {
                 int lim = ResolvedMaxResponseChars();
@@ -102,11 +99,11 @@ namespace TiaMcpServer.ModelContextProtocol
             var slice = ExportStore.Slice(exportId, offset, length);
             if (slice.Error != null)
             {
-                // 句柄不存在/已过期/被淘汰 —— 这一页取不到，而且知道为什么。
-                // 本线没有三态契约：取不到就抛，让宿主标 IsError，别返回一份空 Message
-                // 让模型误以为「这份导出是空的」。
+                // Handle missing / expired / evicted — this page cannot be fetched, and we know why.
+                // No three-state contract here: throw so the host marks IsError rather than returning an empty Message
+                // that misleads the model into thinking the export is empty.
                 throw new McpException(
-                    slice.Message ?? $"取不到句柄 {exportId}（{slice.Error}）。",
+                    slice.Message ?? $"Cannot retrieve handle {exportId} ({slice.Error}).",
                     McpErrorCode.InvalidParams);
             }
 
@@ -148,12 +145,12 @@ namespace TiaMcpServer.ModelContextProtocol
                 });
             }
             var (count, chars) = ExportStore.Stats();
-            // 列举本身不依赖外部资源，走到这里就是列完了；空表也是一个确定的答案，不该报错。
+            // Listing depends on no external resources; empty list is a valid answer, not an error.
             return new ResponseMessage
             {
                 Message = items.Count == 0
-                    ? "当前没有寄存的响应。"
-                    : $"寄存中 {count} 份，共 {chars} 字符；此处列出 {items.Count} 份。",
+                    ? "No staged responses."
+                    : $"Staged {count} response(s), {chars} chars total; listing {items.Count}.",
                 Meta = new JsonObject { ["ok"] = true, ["count"] = count, ["items"] = arr }
             };
         }
@@ -168,22 +165,22 @@ namespace TiaMcpServer.ModelContextProtocol
             + "Written as UTF-8 with BOM so Chinese opens correctly in Notepad and Excel.")]
         public static ResponseMessage SaveExport(
             [Description("exportId: the handle from a truncated response")] string exportId,
-            [Description("outputPath: full file path to write, e.g. 'C:\\\\Temp\\\\IO表.csv'")] string outputPath,
+            [Description("outputPath: full file path to write, e.g. 'C:\\\\Temp\\\\IO_Table.csv'")] string outputPath,
             [Description("raw: true = write the response text verbatim (JSON envelope included). Default false = write just the payload.")] bool raw = false,
             [Description("overwrite: DEFAULT false — if the file already exists the call is REFUSED rather than replacing it. Pass true only after the user agreed to overwrite that specific file.")] bool overwrite = false)
         {
             var entry = ExportStore.Get(exportId);
             if (entry == null)
             {
-                // 没这个句柄，文件一个字都没写。借 Slice 拿到「过期 / 被淘汰 / id 记错了」的准确说法。
+                // Missing handle; nothing was written to disk. Borrow Slice to report expired / evicted / unknown accurately.
                 var probe = ExportStore.Slice(exportId, 0, 1);
                 throw new McpException(
-                    probe.Message ?? $"没有句柄 {exportId}。",
+                    probe.Message ?? $"Handle {exportId} not found.",
                     McpErrorCode.InvalidParams);
             }
             if (string.IsNullOrWhiteSpace(outputPath))
             {
-                throw new McpException("outputPath 不能为空。", McpErrorCode.InvalidParams);
+                throw new McpException("outputPath cannot be empty.", McpErrorCode.InvalidParams);
             }
 
             string full;
@@ -193,22 +190,20 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (Exception ex)
             {
-                throw new McpException($"outputPath 不是一个合法路径：{ex.Message}", ex, McpErrorCode.InvalidParams);
+                throw new McpException($"outputPath is not a valid path: {ex.Message}", ex, McpErrorCode.InvalidParams);
             }
 
-            // 不覆盖已存在的文件。这个工具不动 TIA 工程，所以看起来「只读」、门槛低；
-            // 如果它能无声覆盖任意路径，那就等于开了个写盘后门 —— 路径写成工程目录里
-            // 某个已有文件，一次调用就把它盖了。默认拒绝，要覆盖得明说。
+            // Do not overwrite existing files. This tool does not touch the TIA project, so it looks low-risk;
+            // allowing silent overwrites would create an arbitrary disk-write backdoor. Refuse by default; require explicit overwrite=true.
             if (File.Exists(full) && !overwrite)
             {
-                // 这是按设计主动不干，但对调用方来说文件没写成，必须报错 ——
-                // 报成功会让它以为备份已经存下来了。
+                // Intentional refusal, yet the file was not written — must error so callers do not assume a backup was saved.
                 throw new McpException(
-                    $"{full} 已存在，未覆盖。换个文件名，或者在用户同意后传 overwrite=true。",
+                    $"{full} already exists; not overwritten. Choose another filename or pass overwrite=true after user approval.",
                     McpErrorCode.InvalidParams);
             }
 
-            // 先初始化：raw 分支不走 UnwrapPayload，out 参数不会被赋值。
+            // Initialize up front: raw branch skips UnwrapPayload, so out parameter would remain unassigned.
             bool unwrapped = false;
             string content;
             try
@@ -223,15 +218,15 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (Exception ex) when (ex is not McpException)
             {
-                // 写盘抛了：内容没有完整写出去。注意磁盘上可能留了个半截文件，别当它是好的。
-                throw new McpException("写文件失败：" + ex.Message, ex, McpErrorCode.InternalError);
+                // Disk write threw: content was not fully written. A partial file may remain on disk; do not trust it.
+                throw new McpException("Failed to write file: " + ex.Message, ex, McpErrorCode.InternalError);
             }
 
-            // WriteAllText 返回即文件已落盘，长度是写进去的那份内容的长度。
+            // WriteAllText returned, so the file is on disk with the exact length of content written.
             return new ResponseMessage
             {
-                Message = $"已写入 {full}（{content.Length} 字符，来自 {entry.Tool}）。"
-                        + (unwrapped ? "写的是工具正文本身（已剥掉 JSON 信封）；要原文加 raw=true。" : ""),
+                Message = $"Wrote {full} ({content.Length} chars, from {entry.Tool}). "
+                        + (unwrapped ? "Wrote the tool message body (JSON envelope stripped); pass raw=true for the raw payload." : ""),
                 Meta = new JsonObject
                 {
                     ["ok"] = true,
@@ -252,15 +247,15 @@ namespace TiaMcpServer.ModelContextProtocol
         {
             if (!ExportStore.Delete(exportId))
             {
-                // 没找到时分不清是「本来就没有/已过期」还是「id 打错了」——
-                // 后一种情况下调用方真正的那个句柄还活着，报成功等于骗它。
+                // Missing handle: could be absent/expired or a mistyped id — in the latter case the real handle is still alive,
+                // so reporting success would mislead the caller.
                 throw new McpException(
-                    $"没有句柄 {exportId}（可能已过期或已删除，也可能 id 写错了）。用 ListExports 看当前还有哪些。",
+                    $"Handle {exportId} not found (may be expired, deleted, or mistyped). Use ListExports to see active handles.",
                     McpErrorCode.InvalidParams);
             }
             return new ResponseMessage
             {
-                Message = $"已删除 {exportId}。",
+                Message = $"Deleted {exportId}.",
                 Meta = new JsonObject { ["ok"] = true, ["exportId"] = exportId ?? "" }
             };
         }
@@ -274,15 +269,14 @@ namespace TiaMcpServer.ModelContextProtocol
         {
             int n = ExportStore.Clear(olderThanHours);
             var (count, chars) = ExportStore.Stats();
-            // 24h 那个默认值恒等于空操作（句柄本来就到 24h 自动过期），
-            // 不点破的话最自然的一次裸调用永远回「已删除 0 份」，调用方只会以为工具坏了。
+            // The 24h default is effectively a no-op (handles expire at 24h anyway); call that out so a bare call returning 0 does not look broken.
             string hint = (n == 0 && olderThanHours >= ExportStore.DefaultTtlHours)
-                ? $"（句柄本来就满 {ExportStore.DefaultTtlHours} 小时自动过期，所以这个默认值几乎总是删不掉东西；"
-                  + "要立刻清空传 olderThanHours=0。）" : "";
-            // 删了几份、还剩几份都是数出来的，纯内存操作，结局是确定的。
+                ? $" (Handles expire automatically after {ExportStore.DefaultTtlHours} hours, so this default rarely deletes anything; "
+                  + "pass olderThanHours=0 to clear immediately.)" : "";
+            // Deleted and remaining counts come directly from memory; outcome is exact.
             return new ResponseMessage
             {
-                Message = $"已删除 {n} 份；剩余 {count} 份、共 {chars} 字符。" + hint,
+                Message = $"Deleted {n} handle(s); {count} remaining ({chars} chars total)." + hint,
                 Meta = new JsonObject { ["ok"] = true, ["deleted"] = n, ["remaining"] = count }
             };
         }
@@ -290,10 +284,9 @@ namespace TiaMcpServer.ModelContextProtocol
 
     internal sealed class ResponseGuardTool : McpServerTool
     {
-        // 文本内容是给模型原样读的。SDK 用默认编码器生成它：每个引号、每个非 ASCII 字符
-        // 都变成六个字符的 \u 转义序列，而且这些序列就留在文本里 —— 模型读到的正是它们。
-        // 一份带中文注释的块信息因此膨胀好几倍，也更难读。文本在传输层还会按 JSON 规则
-        // 再编码一次，所以这里不转义是安全的。
+        // Text content is read verbatim by the model. The SDK's default encoder turns every quote and non-ASCII character
+        // into six-char \u escapes left inside the text, bloating responses with non-ASCII comments several-fold and hurting readability.
+        // The transport layer JSON-encodes the text once more anyway, so leaving it unescaped here is safe.
         private static readonly JsonSerializerOptions StubJson = new JsonSerializerOptions
         {
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -315,16 +308,16 @@ namespace TiaMcpServer.ModelContextProtocol
             CancellationToken cancellationToken = default)
         {
             var result = await _inner.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
-            // 先去转义再量长度：寄存与截断按模型真正读到的文本来算。
+            // Unescape before measuring length: staging and truncation match what the model actually reads.
             try { result = RelaxJsonText(result); }
-            catch { /* 去转义失败就原样返回，绝不能吃掉结果 */ }
+            catch { /* On unescape failure return verbatim; never drop the result */ }
             if (!_shrink) return result;
             try
             {
                 string name = ProtocolTool?.Name ?? "(unknown)";
                 string? forwarded = ForwardedToolName(name, request?.Params?.Arguments);
-                // CallTool 转发到分页工具时同样要放行 —— 否则 GetExport 的那一页
-                // 会被再寄存一次，模型拿到的是「一个句柄的句柄」，越翻越远。
+                // Also pass through when CallTool forwards to a pagination tool — otherwise a GetExport page
+                // gets re-staged as a handle-to-a-handle.
                 if (forwarded != null && McpServer.IsExportTool(forwarded)) return result;
 
                 string target = DescribeTarget(request?.Params?.Arguments);
@@ -333,14 +326,13 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch
             {
-                // 瘦身失败绝不能吃掉本来正常的结果。
+                // Never swallow a healthy result if shrinking fails.
                 return result;
             }
         }
 
-        /// <summary>调用目标的一句话简述，只为 ListExports 里能认出「这是哪次调用留下的」。
-        /// 闭源线里这个helper长在审计层上，本线没有审计层，就地放一份 —— 只有这里用得着，
-        /// 挂到 McpServer 上反而会跟别的回流文件撞名。</summary>
+        /// <summary>One-line summary of the call target so ListExports shows which call produced the handle.
+        /// Kept local here since this branch has no audit layer and attaching to McpServer risks name collisions.</summary>
         internal static string DescribeTarget(IReadOnlyDictionary<string, JsonElement>? args)
         {
             if (args == null || args.Count == 0) return "";
@@ -359,14 +351,12 @@ namespace TiaMcpServer.ModelContextProtocol
             return string.Join(" ", parts);
         }
 
-        /// <summary>寄存的是工具响应的**完整文本**，而这个引擎的每个工具都返回
-        /// <c>ResponseMessage{Message, Meta}</c>，所以文本几乎总是一层 JSON 信封。
-        /// 落盘时把信封剥掉，写里面的 message —— 落盘的意义就是给人用：
-        /// 不剥的话「把截断的表存成 IO.csv」得到的是 <c>{"message":"..."}</c>，
-        /// Excel 打开一片乱码，而模型正是照工具描述这么干的。
+        /// <summary>Staged content is the **full tool text**, and every tool here returns
+        /// <c>ResponseMessage{Message, Meta}</c>, so the text is usually wrapped in a JSON envelope.
+        /// Strip that envelope when saving to disk so the file is directly usable (e.g. saving a table as IO.csv
+        /// writes CSV content rather than <c>{"message":"..."}</c>).
         ///
-        /// 只在**确实是这个形状**时才剥（顶层 JSON 对象 + 字符串 message），
-        /// 其它一律原样写 —— 猜错了把内容改坏，比多一层信封糟得多。</summary>
+        /// Only strip when the shape matches exactly (top-level JSON object + string message); otherwise write verbatim.</summary>
         internal static string UnwrapPayload(string content, out bool unwrapped)
         {
             unwrapped = false;
@@ -384,12 +374,12 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch
             {
-                return content;   // 解不出来就当它不是信封
+                return content;   // If unparseable, assume it is not an envelope
             }
         }
 
-        /// <summary>把文本块里的 JSON 按宽松编码重写一遍：内容逐字不变，只去掉多余的转义。
-        /// 只动「整块就是一个 JSON 值、且里面确实有转义」的文本；解析不了（包括重复键）就原样放行。</summary>
+        /// <summary>Rewrite JSON inside a text block with relaxed escaping: identical content, minus redundant escapes.
+        /// Touches only text that is a single JSON value containing escapes; unparseable text (incl. duplicate keys) passes through unchanged.</summary>
         internal static CallToolResult RelaxJsonText(CallToolResult result)
         {
             var blocks = result?.Content;
@@ -423,7 +413,7 @@ namespace TiaMcpServer.ModelContextProtocol
             };
         }
 
-        /// <summary>CallTool 转发的目标工具名；本次调用不是转发则返回 null。</summary>
+        /// <summary>Target tool name forwarded by CallTool; null if this call is not a forward.</summary>
         internal static string? ForwardedToolName(
             string toolName, IReadOnlyDictionary<string, JsonElement>? args)
         {
@@ -434,33 +424,31 @@ namespace TiaMcpServer.ModelContextProtocol
             return string.IsNullOrWhiteSpace(s) ? null : s!.Trim();
         }
 
-        /// <summary>超阈值就寄存并只回头部；其余情况原样返回同一个对象。</summary>
+        /// <summary>Stage and return head slice when over threshold; otherwise return the exact same object instance.</summary>
         internal static CallToolResult Shrink(CallToolResult? result, string toolName, string target)
         {
             if (result == null) return result!;
 
-            // 错误结果不动：它们本来就短，而且是模型自我纠正最需要看全的东西。
+            // Do not touch error results: they are short and the model needs full context to self-correct.
             if (result.IsError ?? false) return result;
 
             int limit = McpServer.ResolvedMaxResponseChars();
             if (limit <= 0) return result;
 
-            // 只处理「恰好一个文本块」这一种形状。多块、图片、资源链接一律放行 ——
-            // 看不懂的形状去改它，改坏的概率比省下来的上下文值钱。
+            // Handle only the "exactly one text block" shape. Pass multi-block, image, or resource results through unchanged.
             var blocks = result.Content;
             if (blocks == null || blocks.Count != 1) return result;
             if (!(blocks[0] is TextContentBlock text)) return result;
 
             string full = text.Text ?? "";
-            // 反向哨兵：没超阈值就在这里原样返回**同一个对象引用**，
-            // 未超阈值的响应因此一字不变（含 StructuredContent、Meta、块类型）。
+            // Reverse sentinel: under threshold, return the **exact same object reference** untouched
+            // (StructuredContent, Meta, block types identical).
             if (full.Length <= limit) return result;
 
-            // 原子：寄存 + 取头部在同一把锁里完成。分成两步的话，中间别的线程 Put 时
-            // 的淘汰可能把我们刚存的挤掉，Slice 就拿到 Error != null、Text=""，
-            // 于是模型收到一份「成功但空」的响应 —— 原文既不在上下文也不在句柄里。
+            // Atomic: stage + head slice under one lock. Two separate locks would let another thread's Put evict
+            // our entry in between, returning Error != null and Text="" ("successful but empty" with lost content).
             var (id, head) = ExportStore.PutAndSlice(toolName, target, full, limit);
-            // fail-open：头部都取不到就原样放行完整响应。多花上下文可以接受，丢内容不行。
+            // fail-open: if head slice somehow fails, pass the full response through rather than dropping content.
             if (head.Error != null) return result;
 
             var meta = new JsonObject
@@ -472,12 +460,12 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["totalLength"] = head.TotalLength,
                 ["nextOffset"] = head.NextOffset.HasValue ? JsonValue.Create(head.NextOffset.Value) : null,
                 ["eof"] = head.Eof,
-                ["hint"] = $"这是 {toolName} 响应的前 {head.Returned} 个字符，共 {head.TotalLength} 个。"
-                         + $"**你自己要读全文**：GetExport(exportId=\"{id}\", offset={head.NextOffset}) 往后翻，"
-                         + "直到 eof=true；每页是**字符切片**，会从行或 JSON 中间断开，"
-                         + "要解析必须先把所有页拼完整再解析，别拿单页去 parse。"
-                         + $"**用户要的是文件**：SaveExport(exportId=\"{id}\", outputPath=...) 一次落盘"
-                         + "（它只回路径，不回内容，所以你自己要看的话别用它）。"
+                ["hint"] = $"This is the first {head.Returned} chars of {toolName} ({head.TotalLength} total). "
+                         + $"**To read the full text**: page forward with GetExport(exportId=\"{id}\", offset={head.NextOffset}) "
+                         + "until eof=true; each page is a **character slice** that may split lines or JSON — "
+                         + "concatenate all pages before parsing, never parse a single page. "
+                         + $"**If the user wants a file**: use SaveExport(exportId=\"{id}\", outputPath=...) to write directly to disk "
+                         + "(it returns only the path, not the content, so do not use it to read the output yourself)."
             };
 
             var stub = new JsonObject
@@ -489,7 +477,7 @@ namespace TiaMcpServer.ModelContextProtocol
             return new CallToolResult
             {
                 IsError = false,
-                // 结构化输出也必须换掉，否则宿主照样把整份原文发给模型。
+                // Replace structured output too, otherwise the host still forwards the full payload to the model.
                 StructuredContent = stub,
                 Content = new List<ContentBlock>
                 {

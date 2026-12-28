@@ -12,7 +12,7 @@
     "manifest/tools-list.json",
     "docs/tool-capability-matrix.md",
     "docs/basic-plc-template-library.md",
-    "docs/HMI_Unified_画面生成规范与模板.md",
+    "docs/hmi-unified-screen-spec-and-templates.md",
     "docs/mcp-ide-and-tool-visibility.md",
     "docs/hmi-plc-tag-binding-and-addressing.md",
     "docs/hmi-connection-driver-matrix.md",
@@ -91,7 +91,7 @@
       { "kind": "globaldb", "source": "templates/plc/plcbuild-json/db_basic_status.json", "name": "DB_BasicStatus" },
       { "kind": "globaldb", "source": "templates/plc/plcbuild-json/db_hmi_interface.json", "name": "DB_HMI_Interface" }
     ],
-    "externalSclBlockNote": "FC_BasicScaleLimit / FC_MathCompareDemo / FB_BasicLatch / FB_TimerCounterDemo / FB_StepSequenceDemo 含算术/比较表达式、TON 与 CASE，超出 PlcBuildAndImport 单变量 DSL 能力，统一改走 externalSclExamples 原生 SCL（ImportPlcExternalSource + GenerateBlocksFromExternalSource）。旧 plcbuild-json/*.json 已弃用，勿再用其表达式写法。",
+    "externalSclBlockNote": "FC_BasicScaleLimit / FC_MathCompareDemo / FB_BasicLatch / FB_TimerCounterDemo / FB_StepSequenceDemo contain arithmetic/comparison expressions, TON, and CASE, exceeding the single-variable PlcBuildAndImport DSL; use native SCL via externalSclExamples (ImportPlcExternalSource + GenerateBlocksFromExternalSource). Legacy plcbuild-json/*.json files are deprecated; do not use their expression syntax.",
     "ladRecipes": [
       {
         "source": "templates/plc/lad-recipes/lad_call_recipes.json",
@@ -107,27 +107,27 @@
       {
         "source": "templates/plc/scl-examples/FC_BasicScaleLimit.scl",
         "name": "FC_BasicScaleLimit",
-        "usage": "线性缩放+限幅。ImportPlcExternalSource → GenerateBlocksFromExternalSource → CompileAndDiagnosePlc。"
+        "usage": "Linear scaling + clamping. ImportPlcExternalSource -> GenerateBlocksFromExternalSource -> CompileAndDiagnosePlc."
       },
       {
         "source": "templates/plc/scl-examples/FC_MathCompareDemo.scl",
         "name": "FC_MathCompareDemo",
-        "usage": "数学/比较/限幅/质量位。走外部 SCL 导入，不走 DSL。"
+        "usage": "Math/compare/clamp/quality bit. Import via external SCL, not DSL."
       },
       {
         "source": "templates/plc/scl-examples/FB_BasicLatch.scl",
         "name": "FB_BasicLatch",
-        "usage": "启用/停止/故障/复位保持。布尔表达式条件，走外部 SCL。"
+        "usage": "Enable/stop/fault/reset latch. Boolean expression conditions; import via external SCL."
       },
       {
         "source": "templates/plc/scl-examples/FB_TimerCounterDemo.scl",
         "name": "FB_TimerCounterDemo",
-        "usage": "TON 定时器 + 计数器。多实例 TON 静态变量，走外部 SCL。"
+        "usage": "TON timer + counter. Multi-instance TON static variable; import via external SCL."
       },
       {
         "source": "templates/plc/scl-examples/FB_StepSequenceDemo.scl",
         "name": "FB_StepSequenceDemo",
-        "usage": "CASE 步序状态机。DSL 无法表达 CASE，必须走外部 SCL。"
+        "usage": "CASE step-sequence state machine. DSL cannot express CASE; must import via external SCL."
       }
     ],
     "compileTool": "CompileAndDiagnosePlc"

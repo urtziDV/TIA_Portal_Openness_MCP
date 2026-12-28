@@ -10,16 +10,16 @@ namespace TiaMcpServer.ModelContextProtocol
     public static class HmiTemplateLayoutAnalyzer
     {
         /// <summary>
-        /// 真实的执行 JSON 构建检查：读模板条目数 → 用本仓的执行 JSON 构建器生成 → 比对 items 数是否一致。
-        /// 之所以要有这个默认实现，是因为过去调用方不传委托时会退化成「前面没报错就算验过」，
-        /// 而那个判据里已经含着 errors.Count == 0，永远不可能新增错误 —— 等于没检查却报 pass。
+        /// Real execution-JSON build check: read template item count -> build using this repo's execution JSON builder -> compare item counts.
+        /// This default exists because omitting the delegate previously degraded to "no prior errors means passed",
+        /// which already included errors.Count == 0 and could never produce a new error — reporting pass without checking anything.
         /// </summary>
         public static bool ExecutionJsonBuilds(string templateFile)
         {
             var templateRoot = JsonNode.Parse(File.ReadAllText(templateFile)) as JsonObject;
             var expectedItems = (templateRoot?["Items"] as JsonArray ?? templateRoot?["items"] as JsonArray ?? new JsonArray()).Count;
             var screen = templateRoot?["Screen"] as JsonObject ?? templateRoot?["screen"] as JsonObject ?? new JsonObject();
-            // 回退宽高与 Program.ReportBuilders 的 TemplateExecutionJsonBuilds 保持一致，避免同一模板两处判定不同。
+            // Fallback width/height match TemplateExecutionJsonBuilds in Program.ReportBuilders so both places judge a template identically.
             var width = GetJsonInt(screen["Width"] ?? screen["width"], 800);
             var height = GetJsonInt(screen["Height"] ?? screen["height"], 480);
             var execution = HmiTemplateDesignJsonBuilder.BuildApplyDesign(templateFile, width, height);
@@ -28,7 +28,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
         public static JsonObject AnalyzeDirectory(string templateDirectory, Func<string, bool> executionJsonCheck)
         {
-            // 必填：不传委托就没有真检查可做，这条路必须在编译期/入口处堵死，不允许悄悄退化成恒真。
+            // Required: without a delegate there is no real check to run; block this at compile/entry time instead of silently degrading to always-true.
             if (executionJsonCheck == null) throw new ArgumentNullException(nameof(executionJsonCheck));
 
             var files = Directory.Exists(templateDirectory)

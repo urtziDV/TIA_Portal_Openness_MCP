@@ -7,36 +7,42 @@ using S7CommPlusDriver.ClientApi;
 
 namespace TiaMcpServer.Runtime
 {
-    // S7CommPlus（TIA 自己用的协议 + TLS）按符号只读：能读优化块，CPU 侧不用开 PUT/GET、不用关优化访问。
-    // 驱动是 vendor\S7CommPlusDriver（LGPL，单独 dll）。
+    // S7CommPlus (TIA's native protocol + TLS) read-only symbolic access: can read optimized blocks
+    // without enabling PUT/GET or disabling optimized block access on the CPU.
+    // The driver is vendor\S7CommPlusDriver (LGPL, separate DLL).
     //
-    // 只读是硬约束：这里只许调 Connect / Browse / ReadTags / Disconnect。
-    // 离线用例 S7PlusSymbolReadTests 扫本文件源码，出现驱动的写接口就判红 —— 要加写功能另开工具，别改这里。
+    // Read-only is a hard constraint: only Connect / Browse / ReadTags / Disconnect may be called here.
+    // Offline test S7PlusSymbolReadTests scans this source file and fails if any driver write API appears —
+    // add write functionality in a separate tool instead of modifying this file.
     //
-    // 驱动会 Console.WriteLine 诊断行，而引擎的 MCP 协议走 stdout：直接调会把协议流写坏。
-    // 所以每次调用都在 Gate 锁里把 Console.Out 临时换成内存缓冲，调完还原，缓冲进日志和返回的 driverLog。
-    // （MCP SDK 的 stdio 传输写的是 Console.OpenStandardOutput() 原始流，不经 Console.Out，换掉不影响协议。）
+    // The driver calls Console.WriteLine for diagnostics, while the engine's MCP protocol uses stdout:
+    // calling it directly would corrupt the protocol stream. So each call temporarily swaps Console.Out
+    // to an in-memory buffer and restores it afterwards; the buffer goes to logs and the returned driverLog.
+    // (The MCP SDK's stdio transport writes to the raw Console.OpenStandardOutput() stream, bypassing
+    // Console.Out, so swapping it does not affect the protocol.)
     //
-    // 总时限（2026-11-02）：整次调用放进 BoundedExclusiveRunner，最多 OverallBudgetMs(timeoutMs)；到点强制关连接、
-    // 照样返回失败，卡在驱动里的线程不再占着工具闸。原来用静态锁包住整次调用：上一次卡死就永远不放锁，第二次调用跟着等死。
+    // Overall deadline (2026-11-02): the whole call runs inside BoundedExclusiveRunner with a budget of
+    // OverallBudgetMs(timeoutMs); at deadline the connection is force-closed and failure is returned so a
+    // thread stuck in the driver no longer holds the tool gate. Previously a static lock wrapped the entire
+    // call: if one call hung forever, the lock was never released and subsequent calls deadlocked.
     internal static class S7PlusSymbolReader
     {
         private static readonly BoundedExclusiveRunner Runner = new BoundedExclusiveRunner();
 
-        // 诊断行写 stderr（stdio MCP 只用 stdout）；写失败不影响读值。
+        // Write diagnostic lines to stderr (stdio MCP uses stdout only); write failures do not affect reading.
         private static class Log
         {
             internal static void Info(string msg) { try { Console.Error.WriteLine("[S7CommPlus] " + msg); } catch { } }
         }
 
-        /// <summary>整次调用（连接 + TLS + 浏览 + 分块读 + 断开）的总时限：每个请求的 timeoutMs × 6 + 15 s，最多 300 s。</summary>
+        /// <summary>Overall deadline for the full call (connect + TLS + browse + chunked read + disconnect): per-request timeoutMs * 6 + 15 s, capped at 300 s.</summary>
         internal static int OverallBudgetMs(int timeoutMs) => Math.Min(300000, S7PlusSymbolSelect.ClampTimeout(timeoutMs) * 6 + 15000);
 
         private sealed class ConnHolder
         {
             private volatile S7CommPlusConnection? _conn;
             private volatile bool _aborted;
-            /// <summary>已超时放弃并强关连接：后面的请求每个都要等满超时才返回，被放弃的线程看到它就收手。</summary>
+            /// <summary>Timed out and force-closed the connection: each subsequent request would wait the full timeout, so the abandoned thread stops when it sees this.</summary>
             public bool Aborted => _aborted;
             public void Set(S7CommPlusConnection? c) => _conn = c;
             public void Abort() { _aborted = true; try { _conn?.Abort(); } catch (Exception ex) { Log.Info("S7CommPlus force-close threw " + ex.GetType().Name + ": " + ex.Message); } }
@@ -118,7 +124,7 @@ namespace TiaMcpServer.Runtime
                     r.ConnectMs = sw.ElapsedMilliseconds;
                     if (res != 0)
                     {
-                        conn = null; // 驱动在失败分支里已自行断开
+                        conn = null; // Driver already disconnected in its failure branch
                         r.Error = $"S7CommPlus connect/TLS handshake to {ip} failed (res={res}). Check the IP is reachable on port 102, the CPU is S7-1200/1500 with TLS-capable firmware, and supply the CPU access password if protection is set.";
                         return r;
                     }
@@ -153,13 +159,13 @@ namespace TiaMcpServer.Runtime
                     r.Selection = S7PlusSymbolSelect.Select(order, names, prefix, maxItems);
                     if (r.Selection.Selected.Count == 0) return r;
 
-                    // TagFactory 对驱动不认的数据类型返回 null（并打一行 Unknown softdatatype）：这种不发读，单独报出来。
+                    // TagFactory returns null for data types the driver does not recognize (and prints "Unknown softdatatype"); skip reading those and report them separately.
                     var tags = new List<PlcTag>();
                     foreach (var n in r.Selection.Selected)
                     {
                         var tag = PlcTags.TagFactory(n, new ItemAddress(byName[n].AccessSequence), byName[n].Softdatatype);
-                        // 驱动的 WSTRING 标签默认最大长度 254，CPU 回来更长的串（WSTRING 最长 16382）时 setter 抛异常；
-                        // 这个上限只用于写（这里从不写），读时放到最大
+                        // The driver's WSTRING tag defaults to max length 254, so its setter throws if the CPU returns a longer string
+                        // (WSTRING supports up to 16382). That limit is only for writes (never done here), so raise it to max for reads.
                         if (tag is PlcTagWString) tag = new PlcTagWString(n, new ItemAddress(byName[n].AccessSequence), byName[n].Softdatatype, ushort.MaxValue);
                         if (tag != null) tags.Add(tag);
                         else r.Items.Add(new Item { Name = n, Type = "Unsupported(softdatatype " + byName[n].Softdatatype + ")", ReadError = ulong.MaxValue, Unsupported = true });
@@ -170,7 +176,7 @@ namespace TiaMcpServer.Runtime
                     try { res = conn.ReadTags(tags); }
                     catch (Exception ex)
                     {
-                        // 某一项的解析抛了（驱动逐项 ProcessReadResult，一项抛整批丢）：逐个重读，只让抛的那项失败
+                        // Decoding one item threw (the driver runs ProcessReadResult per item, so one throw drops the whole batch): retry one by one so only the bad item fails.
                         captured.WriteLine("ReadTags threw " + ex.GetType().Name + ": " + ex.Message + " — retrying one by one");
                         res = 0;
                         foreach (var t in tags)
@@ -207,7 +213,7 @@ namespace TiaMcpServer.Runtime
                 }
                 finally
                 {
-                    // 已强关的连接再发断开报文只会再等满一个超时
+                    // Sending a Disconnect packet on an already force-closed connection would just wait another full timeout.
                     if (holder.Aborted) captured.WriteLine("connection was force-closed after the timeout; Disconnect skipped");
                     else try { conn?.Disconnect(); } catch (Exception ex) { captured.WriteLine("Disconnect threw " + ex.GetType().Name + ": " + ex.Message); }
                     Console.SetOut(originalOut);
@@ -220,8 +226,10 @@ namespace TiaMcpServer.Runtime
         }
 
         /// <summary>
-        /// 标签的值。多数驱动标签类有 Value 属性；没有的（PlcTagS5Time）和 Value 不完整的（PlcTagDTL 纳秒另存）单独取，
-        /// 否则读出 null 还报 Good、或毫秒被抹成 0（2026-10-12 审查）。离线闸见 S7PlusSymbolReadTests。
+        /// Tag value. Most driver tag classes expose a Value property; those without one (PlcTagS5Time)
+        /// or with an incomplete Value (PlcTagDTL stores nanoseconds separately) are handled explicitly
+        /// so they don't return null with Good quality or lose milliseconds (2026-10-12 review).
+        /// Covered by offline gate in S7PlusSymbolReadTests.
         /// </summary>
         private static object? ValueOf(PlcTag t) => t switch
         {

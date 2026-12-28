@@ -1,106 +1,126 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 396"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420"
      width="100%" style="max-width:980px;height:auto;" role="img"
-     aria-label="TIA Portal MCP architecture">
+     aria-label="TIA Portal Openness MCP v2.7.13 Architecture">
   <defs>
     <style><![CDATA[
-      .title { font: 700 21px 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif; fill:#FFFFFF; }
-      .sub   { font: 13px 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif; fill:#3F4A5C; }
-      .h2    { font: 700 14px 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif; fill:#1F2937; }
-      .body  { font: 11px 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif; fill:#3F4A5C; }
-      .chip  { font: 700 12px 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif; fill:#1F2937; }
-      .lbl   { font: 11px 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif; fill:#6B7686; }
-      .foot  { font: italic 11px 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif; fill:#6B7686; }
+      .title { font: 700 22px 'Inter','Segoe UI',system-ui,-apple-system,sans-serif; fill:#F8FAFC; }
+      .badge { font: 600 11px 'Inter','Segoe UI',system-ui,sans-serif; fill:#22D3EE; }
+      .sub   { font: 400 13px 'Inter','Segoe UI',system-ui,sans-serif; fill:#94A3B8; }
+      .h2    { font: 700 14px 'Inter','Segoe UI',system-ui,sans-serif; fill:#F1F5F9; }
+      .body  { font: 400 11.5px 'Inter','Segoe UI',system-ui,sans-serif; fill:#CBD5E1; }
+      .chip  { font: 600 11.5px 'Inter','Segoe UI',system-ui,sans-serif; fill:#E2E8F0; }
+      .lbl   { font: 600 11px 'Inter','Segoe UI',system-ui,sans-serif; fill:#64748B; letter-spacing:0.6px; }
+      .foot  { font: 400 11.5px 'Inter','Segoe UI',system-ui,sans-serif; fill:#94A3B8; }
     ]]></style>
-    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
-      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-opacity="0.10"/>
-    </filter>
-    <marker id="ar" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto">
-      <path d="M0,0 L6,3 L0,6 Z" fill="#5B6776"/>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1220"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="hdr" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0D2840"/>
+      <stop offset="50%" stop-color="#0F354C"/>
+      <stop offset="100%" stop-color="#0D2840"/>
+    </linearGradient>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto">
+      <path d="M0,0 L7,3.5 L0,7 Z" fill="#22D3EE"/>
     </marker>
   </defs>
 
-  <!-- title -->
-  <rect x="10" y="12" width="960" height="46" rx="8" fill="#0F2E5C"/>
-  <text x="490" y="35" class="title" text-anchor="middle" dominant-baseline="middle">
-    TIA Portal MCP &#8212; architecture
+  <!-- Canvas -->
+  <rect width="980" height="420" rx="14" fill="url(#bg)" stroke="#1E293B" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <rect x="20" y="18" width="940" height="58" rx="10" fill="url(#hdr)" stroke="#009999" stroke-opacity="0.5"/>
+  <text x="490" y="42" class="title" text-anchor="middle" dominant-baseline="middle">
+    TIA Portal Openness MCP &#8212; Architecture
   </text>
-  <text x="490" y="80" class="sub" text-anchor="middle">
-    Drive Siemens TIA Portal V20 / V21 from any MCP client &#8212; one server, two version-matched builds.
-  </text>
-
-  <!-- pipeline arrows (behind cards' gaps) -->
-  <line x1="238" y1="175" x2="259" y2="175" stroke="#5B6776" stroke-width="2.2" marker-end="url(#ar)"/>
-  <line x1="479" y1="175" x2="500" y2="175" stroke="#5B6776" stroke-width="2.2" marker-end="url(#ar)"/>
-  <line x1="720" y1="175" x2="741" y2="175" stroke="#5B6776" stroke-width="2.2" marker-end="url(#ar)"/>
-
-  <!-- card 1: MCP client -->
-  <g transform="translate(20,100)">
-    <rect width="217" height="150" rx="10" fill="#FFFFFF" stroke="#CBD3DE" stroke-width="1.2" filter="url(#sh)"/>
-    <rect width="217" height="6" rx="3" fill="#0E8F8A"/>
-    <text x="108.5" y="34" class="h2" text-anchor="middle">MCP Client</text>
-    <text x="108.5" y="66" class="body" text-anchor="middle">
-      <tspan x="108.5" dy="0">Cursor &#183; VS Code</tspan>
-      <tspan x="108.5" dy="1.7em">Claude Desktop</tspan>
-      <tspan x="108.5" dy="1.7em">or any HTTP client</tspan>
-    </text>
-  </g>
-
-  <!-- card 2: server -->
-  <g transform="translate(261,100)">
-    <rect width="217" height="150" rx="10" fill="#FFFFFF" stroke="#CBD3DE" stroke-width="1.2" filter="url(#sh)"/>
-    <rect width="217" height="6" rx="3" fill="#1F4E89"/>
-    <text x="108.5" y="34" class="h2" text-anchor="middle">TiaMcpServer.exe</text>
-    <text x="108.5" y="66" class="body" text-anchor="middle">
-      <tspan x="108.5" dy="0">V21 &#8594; bin/Release</tspan>
-      <tspan x="108.5" dy="1.7em">V20 &#8594; bin-v20/Release</tspan>
-      <tspan x="108.5" dy="1.7em">L0 / L1 / L2 tools</tspan>
-    </text>
-  </g>
-
-  <!-- card 3: openness -->
-  <g transform="translate(502,100)">
-    <rect width="217" height="150" rx="10" fill="#FFFFFF" stroke="#CBD3DE" stroke-width="1.2" filter="url(#sh)"/>
-    <rect width="217" height="6" rx="3" fill="#8E44AD"/>
-    <text x="108.5" y="34" class="h2" text-anchor="middle">Siemens Openness</text>
-    <text x="108.5" y="66" class="body" text-anchor="middle">
-      <tspan x="108.5" dy="0">V21 split DLLs</tspan>
-      <tspan x="108.5" dy="1.7em">V20 monolithic DLL</tspan>
-      <tspan x="108.5" dy="1.7em">version-safe import</tspan>
-    </text>
-  </g>
-
-  <!-- card 4: TIA Portal -->
-  <g transform="translate(743,100)">
-    <rect width="217" height="150" rx="10" fill="#FFFFFF" stroke="#CBD3DE" stroke-width="1.2" filter="url(#sh)"/>
-    <rect width="217" height="6" rx="3" fill="#E07A22"/>
-    <text x="108.5" y="34" class="h2" text-anchor="middle">TIA Portal V20/V21</text>
-    <text x="108.5" y="66" class="body" text-anchor="middle">
-      <tspan x="108.5" dy="0">live project</tspan>
-      <tspan x="108.5" dy="1.7em">PLC &#183; WinCC HMI</tspan>
-      <tspan x="108.5" dy="1.7em">compile &#183; download</tspan>
-    </text>
-  </g>
-
-  <!-- flow caption -->
-  <text x="490" y="272" class="lbl" text-anchor="middle">
-    JSON-RPC over stdio / HTTP  &#8594;  Openness reflection  &#8594;  attached TIA project
+  <text x="490" y="64" class="badge" text-anchor="middle">
+    v2.7.13  &#183;  SOURCE-BUILT (MIT)  &#183;  EN / ES BILINGUAL  &#183;  TWO-TIER SAFE-BY-DEFAULT
   </text>
 
-  <!-- outputs -->
-  <text x="20" y="298" class="lbl">What it generates</text>
+  <text x="490" y="99" class="sub" text-anchor="middle">
+    Control Siemens TIA Portal V20 / V21 from any MCP client or declarative CLI &#8212; guarded by default policies and audit logs.
+  </text>
+
+  <!-- Pipeline Arrows -->
+  <line x1="234" y1="196" x2="256" y2="196" stroke="#22D3EE" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="476" y1="196" x2="498" y2="196" stroke="#22D3EE" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="718" y1="196" x2="740" y2="196" stroke="#22D3EE" stroke-width="2" marker-end="url(#ar)"/>
+
+  <!-- Card 1: MCP Client / CLI -->
+  <g transform="translate(20,120)">
+    <rect width="212" height="152" rx="10" fill="#111C2D" stroke="#1E293B" stroke-width="1.2"/>
+    <rect width="212" height="5" rx="2.5" fill="#14B8A6"/>
+    <text x="106" y="34" class="h2" text-anchor="middle">MCP Client / CLI</text>
+    <text x="106" y="64" class="body" text-anchor="middle">
+      <tspan x="106" dy="0">Cursor &#183; VS Code &#183; Claude</tspan>
+      <tspan x="106" dy="1.7em">Codex &#183; Gemini CLI &#183; HTTP</tspan>
+      <tspan x="106" dy="1.7em">tia.cmd (YAML / JSON spec)</tspan>
+      <tspan x="106" dy="1.7em">--lang en | es</tspan>
+    </text>
+  </g>
+
+  <!-- Card 2: Safety & Audit Gate -->
+  <g transform="translate(262,120)">
+    <rect width="212" height="152" rx="10" fill="#111C2D" stroke="#1E293B" stroke-width="1.2"/>
+    <rect width="212" height="5" rx="2.5" fill="#10B981"/>
+    <text x="106" y="34" class="h2" text-anchor="middle">Safety &amp; Audit Layer</text>
+    <text x="106" y="64" class="body" text-anchor="middle">
+      <tspan x="106" dy="0">Default: Safe Read-Only</tspan>
+      <tspan x="106" dy="1.7em">Tier 1: --allow-write</tspan>
+      <tspan x="106" dy="1.7em">Tier 2: --allow-plc-download</tspan>
+      <tspan x="106" dy="1.7em">audit.jsonl (secrets redacted)</tspan>
+    </text>
+  </g>
+
+  <!-- Card 3: TiaMcpServer Engine -->
+  <g transform="translate(504,120)">
+    <rect width="212" height="152" rx="10" fill="#111C2D" stroke="#1E293B" stroke-width="1.2"/>
+    <rect width="212" height="5" rx="2.5" fill="#3B82F6"/>
+    <text x="106" y="34" class="h2" text-anchor="middle">TiaMcpServer (MIT)</text>
+    <text x="106" y="64" class="body" text-anchor="middle">
+      <tspan x="106" dy="0">239 MCP tools (L0 / L1 / L2)</tspan>
+      <tspan x="106" dy="1.7em">FindTools (EN / ES aliases)</tspan>
+      <tspan x="106" dy="1.7em">Build-Server.ps1 + SHA-256</tspan>
+      <tspan x="106" dy="1.7em">S7CommPlus LGPL opt-in</tspan>
+    </text>
+  </g>
+
+  <!-- Card 4: Siemens TIA Portal -->
+  <g transform="translate(746,120)">
+    <rect width="214" height="152" rx="10" fill="#111C2D" stroke="#1E293B" stroke-width="1.2"/>
+    <rect width="214" height="5" rx="2.5" fill="#F59E0B"/>
+    <text x="107" y="34" class="h2" text-anchor="middle">TIA Portal V20 / V21</text>
+    <text x="107" y="64" class="body" text-anchor="middle">
+      <tspan x="107" dy="0">Openness API (split / mono)</tspan>
+      <tspan x="107" dy="1.7em">S7DCL &amp; SimaticML XML</tspan>
+      <tspan x="107" dy="1.7em">WinCC Unified HMI</tspan>
+      <tspan x="107" dy="1.7em">S7 / OPC UA live read</tspan>
+    </text>
+  </g>
+
+  <!-- Flow label -->
+  <text x="490" y="294" class="lbl" text-anchor="middle">
+    JSON-RPC (STDIO / HTTP)  &#8594;  POLICY &amp; AUDIT GATE  &#8594;  OPENNESS / VCI  &#8594;  PLC &amp; HMI PROJECT
+  </text>
+
+  <!-- Output chips -->
   <g class="chip">
-    <rect x="20"  y="306" width="220" height="42" rx="8" fill="#E8F5EE" stroke="#2E8B57" stroke-width="1.1"/>
-    <text x="130" y="331" text-anchor="middle">Project &amp; Hardware</text>
-    <rect x="260" y="306" width="220" height="42" rx="8" fill="#E8F5EE" stroke="#2E8B57" stroke-width="1.1"/>
-    <text x="370" y="331" text-anchor="middle">PLC: Tag/UDT/DB/SCL/LAD</text>
-    <rect x="500" y="306" width="220" height="42" rx="8" fill="#E8F5EE" stroke="#2E8B57" stroke-width="1.1"/>
-    <text x="610" y="331" text-anchor="middle">WinCC Unified HMI</text>
-    <rect x="740" y="306" width="220" height="42" rx="8" fill="#E8F5EE" stroke="#2E8B57" stroke-width="1.1"/>
-    <text x="850" y="331" text-anchor="middle">Compile &amp; Download</text>
+    <rect x="20"  y="314" width="222" height="44" rx="8" fill="#0F2A2E" stroke="#14B8A6" stroke-width="1.1"/>
+    <text x="131" y="341" text-anchor="middle">Hardware &amp; PROFINET</text>
+
+    <rect x="259" y="314" width="222" height="44" rx="8" fill="#0F2A2E" stroke="#14B8A6" stroke-width="1.1"/>
+    <text x="370" y="341" text-anchor="middle">PLC: Tag / UDT / DB / SCL / LAD</text>
+
+    <rect x="498" y="314" width="222" height="44" rx="8" fill="#0F2A2E" stroke="#14B8A6" stroke-width="1.1"/>
+    <text x="609" y="341" text-anchor="middle">WinCC Unified Screens &amp; Events</text>
+
+    <rect x="737" y="314" width="223" height="44" rx="8" fill="#0F2A2E" stroke="#14B8A6" stroke-width="1.1"/>
+    <text x="848.5" y="341" text-anchor="middle">VCI Git Sync &amp; Diagnostics</text>
   </g>
 
-  <!-- footnote -->
-  <text x="490" y="376" class="foot" text-anchor="middle">
-    Free &amp; open (MIT) &#183; prebuilt runtime, no license key required
+  <!-- Footer -->
+  <text x="490" y="390" class="foot" text-anchor="middle">
+    100% MIT default build (no precompiled binaries in Git)  &#183;  Optional LGPL-3.0 S7CommPlusDriver via -IncludeS7CommPlus
   </text>
 </svg>

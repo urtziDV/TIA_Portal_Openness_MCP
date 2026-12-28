@@ -12,23 +12,23 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 离线检查 PLC XML Builder 所需的金样本是否齐全、可解析、结构可用。
-    /// 这里只读 TMP_EXPORT/_verify，不连接 TIA，不导入项目。
+    /// Offline check confirming golden fixtures required by PLC XML builders are present, parseable, and structurally usable.
+    /// Reads TMP_EXPORT/_verify only; does not connect to TIA or import projects.
     /// </summary>
     public static class PlcBuilderFixtureReadinessAnalyzer
     {
         private static readonly FixtureRule[] RequiredFixtures =
         {
-            new FixtureRule("udt", "UDT_Fault.xml", Array.Empty<string>(), "UDT/PLC 数据类型金样本", new[] { "SW.Types.PlcStruct" }),
-            new FixtureRule("tag-table", "TagTable_StartStop.xml", Array.Empty<string>(), "PLC 变量表金样本", new[] { "SW.Tags.PlcTagTable", "SW.Tags.PlcTag" }),
-            new FixtureRule("scl-fc", "FC_StartStop.xml", Array.Empty<string>(), "SCL FC 金样本", new[] { "SW.Blocks.FC", "StructuredText" }),
+            new FixtureRule("udt", "UDT_Fault.xml", Array.Empty<string>(), "UDT/PLC data type golden fixture", new[] { "SW.Types.PlcStruct" }),
+            new FixtureRule("tag-table", "TagTable_StartStop.xml", Array.Empty<string>(), "PLC tag table golden fixture", new[] { "SW.Tags.PlcTagTable", "SW.Tags.PlcTag" }),
+            new FixtureRule("scl-fc", "FC_StartStop.xml", Array.Empty<string>(), "SCL FC golden fixture", new[] { "SW.Blocks.FC", "StructuredText" }),
             new FixtureRule(
                 "lad-flgnet",
                 Path.Combine("..", "Source", "DemoPLC", "Blocks", "DemoGroup", "Functions", "DemoLimit.xml"),
                 new[] { Path.Combine("Limit_Protect_roundtrip.xml", "Limit_Protect.xml") },
-                "LAD/FlgNet 金样本",
+                "LAD/FlgNet golden fixture",
                 new[] { "SW.Blocks.FC", "FlgNet" }),
-            new FixtureRule("global-db", Path.Combine("Sim_Data_roundtrip.xml", "Sim_Data.xml"), Array.Empty<string>(), "全局 DB 金样本", new[] { "SW.Blocks.GlobalDB" })
+            new FixtureRule("global-db", Path.Combine("Sim_Data_roundtrip.xml", "Sim_Data.xml"), Array.Empty<string>(), "Global DB golden fixture", new[] { "SW.Blocks.GlobalDB" })
         };
 
         public static JsonObject Analyze(string fixtureDirectory)
@@ -41,9 +41,9 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["exists"] = Directory.Exists(fixtureDirectory),
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线只读检查：不连接 TIA Portal，不打开项目，不导入 PLC 对象。",
-                    ["write"] = "只写 reports 目录下的检查报告，不修改 TMP_EXPORT、参考项目或交付包。",
-                    ["purpose"] = "作为 PLC XML Builder 的第一道回归门，先确认金样本齐全且结构可识别。"
+                    ["tia"] = "Offline read-only check: does not connect to TIA Portal, open projects, or import PLC objects.",
+                    ["write"] = "Writes reports only under the reports directory; does not modify TMP_EXPORT, reference projects, or delivery packages.",
+                    ["purpose"] = "First regression gate for PLC XML builders: confirm golden fixtures exist and have recognizable structure."
                 }
             };
 
@@ -87,8 +87,8 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线只读检查，不连接 TIA Portal，不打开项目，不导入 PLC 对象。");
-            md.AppendLine("- 只生成 reports 下的检查报告，不修改 TMP_EXPORT、reference 或交付包。");
+            md.AppendLine("- Offline read-only check: does not connect to TIA Portal, open projects, or import PLC objects.");
+            md.AppendLine("- Writes reports only under the reports directory; does not modify TMP_EXPORT, reference projects, or delivery packages.");
             md.AppendLine();
 
             var summary = root["summary"] as JsonObject;
@@ -146,8 +146,8 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 json["status"] = Directory.Exists(path) ? "FAIL: expected XML file but found directory" : "FAIL: missing";
                 json["error"] = Directory.Exists(path)
-                    ? "路径是目录，需要指向目录内的真实 XML 文件。"
-                    : "金样本文件不存在。";
+                    ? "Path is a directory; point to an actual XML file inside it."
+                    : "Golden fixture file does not exist.";
                 json["detectedMarkers"] = new JsonArray();
                 return new FixtureResult(false, json);
             }
@@ -176,7 +176,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 if (detected.Length != rule.RequiredMarkers.Length)
                 {
                     var missing = rule.RequiredMarkers.Except(detected, StringComparer.Ordinal).ToArray();
-                    json["error"] = "缺少结构标记: " + string.Join(", ", missing);
+                    json["error"] = "Missing structural markers: " + string.Join(", ", missing);
                 }
 
                 return new FixtureResult(detected.Length == rule.RequiredMarkers.Length, json);
@@ -196,16 +196,16 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 return new JsonArray
                 {
-                    "先补齐或修正失败金样本，避免后续 Builder 在错误样本上开发。",
-                    "修正后重新运行 --generate-plc-builder-fixture-readiness，全部 PASS 后再进入 XML Builder 实现。"
+                    "Add or fix failing golden fixtures first so builders are not developed against broken samples.",
+                    "Re-run --generate-plc-builder-fixture-readiness after fixing; proceed to XML builder work once all PASS."
                 };
             }
 
             return new JsonArray
             {
-                "第一步实现 BuildUdtXml 或 BuildPlcTagTableXml，并使用本报告中的 UDT/变量表样本做 XML 解析回归。",
-                "第二步实现 StructuredTextBuilder，只覆盖赋值、IF、调用、变量访问的最小集合。",
-                "第三步再处理 FlgNetBuilder，必须用 LAD/FlgNet 金样本验证 Wire、NameCon、IdentCon 引用闭合。"
+                "Step 1: implement BuildUdtXml or BuildPlcTagTableXml with XML parse regression against the UDT/tag-table fixtures here.",
+                "Step 2: implement StructuredTextBuilder covering a minimal subset of assignment, IF, calls, and variable access.",
+                "Step 3: implement FlgNetBuilder, verifying closed Wire/NameCon/IdentCon references against the LAD/FlgNet golden fixture."
             };
         }
 

@@ -1,40 +1,40 @@
-# 文档导航（新手从这里开始）
+# Documentation Guide (Start Here)
 
-> 只想跑起来？回到仓库根 [`README.zh-CN.md`](../README.zh-CN.md) 照「⚡ 最快上手（3 步）」做即可，不用读本目录任何文件。
-> 本页给「想多懂一点」的人指路：**按你的角色挑一节看，不必通读。**
+> Just want to get running? Return to the root [`README.md`](../README.md) (or [`README.es.md`](../README.es.md) in Spanish) and follow the quickstart steps — you do not need to read everything here.
+> This index points you to the right file **by role**.
 
-## 我是工程师，想零编程生成/修改工程（CLI 路线）
+## Engineer — Zero-Code Project Generation / Patching (CLI Route)
 
-1. [`CLI_quickstart.md`](CLI_quickstart.md) —— `tia gen / patch / compile / doctor` 全部子命令与退出码
-2. [`AI_spec_prompt.md`](AI_spec_prompt.md) —— 复制给任意 AI，让它产出一份可直接 `tia gen` 的 spec
-3. 模板直接用：`../templates/project-blueprints/`（启停 / 电机两个现成 spec）
+1. [`CLI_quickstart.md`](CLI_quickstart.md) — `tia gen / patch / compile / doctor` subcommands and exit codes
+2. [`AI_spec_prompt.md`](AI_spec_prompt.md) — prompt to copy into any AI to produce a spec ready for `tia gen`
+3. Ready-to-use templates: `../templates/project-blueprints/` (start/stop and motor specs)
 
-## 我要接 AI 客户端（Cursor / Claude / VS Code，MCP 路线）
+## Connecting an AI Client (Cursor / Claude / VS Code — MCP Route)
 
-1. 根 README「上手步骤」——双击 `配置MCP.bat` 一键注册四宿主
-2. [`使用说明与介绍.md`](使用说明与介绍.md) —— 各客户端配置文件位置、手动配置、常见问题
-3. [`mcp-ide-and-tool-visibility.md`](mcp-ide-and-tool-visibility.md) —— 「为什么 IDE 里少工具」的解释（客户端缓存/上限，非包裁剪）
+1. Root `README.md` setup steps — double-click `setup-mcp.bat` (or `setup-mcp-v20.bat`) to register clients automatically
+2. [`overview-and-usage.md`](overview-and-usage.md) — client config file locations, manual setup, and FAQ
+3. [`mcp-ide-and-tool-visibility.md`](mcp-ide-and-tool-visibility.md) — why an IDE may show fewer tools (client cache/limits or lite mode, not a stripped package)
 
-## 我是驱动本 MCP 的 AI / 想看写码规范
+## AI Agent Driving This MCP / Authoring Specs
 
-1. `../tools/tiaportal-mcp/skill/SKILL.md` —— **主规范**（工具分层、参数陷阱、LAD/SCL 边界）
-2. [`scl-instruction-library.md`](scl-instruction-library.md) / [`lad-instruction-library.md`](lad-instruction-library.md) —— 指令模板库
-3. [`full-project-generation-runbook.md`](full-project-generation-runbook.md) —— 手工多步流程（一把梭优先用 `ScaffoldProject`，本文是分步排障用的降级路径）
-4. [`hmi-plc-tag-binding-and-addressing.md`](hmi-plc-tag-binding-and-addressing.md) / [`hmi-connection-driver-matrix.md`](hmi-connection-driver-matrix.md) / [`HMI_Unified_画面生成规范与模板.md`](HMI_Unified_画面生成规范与模板.md) —— HMI 三件套
-5. [`在线实时读值_使用指南.md`](在线实时读值_使用指南.md) —— 在线只读监控
+1. `../tools/tiaportal-mcp/skill/SKILL.md` — **primary spec** (tool tiers, parameter pitfalls, LAD/SCL boundaries)
+2. [`scl-instruction-library.md`](scl-instruction-library.md) / [`lad-instruction-library.md`](lad-instruction-library.md) — instruction reference libraries
+3. [`full-project-generation-runbook.md`](full-project-generation-runbook.md) — step-by-step manual flow (prefer `ScaffoldProject` first; use this runbook for troubleshooting)
+4. [`hmi-plc-tag-binding-and-addressing.md`](hmi-plc-tag-binding-and-addressing.md) / [`hmi-connection-driver-matrix.md`](hmi-connection-driver-matrix.md) / [`hmi-unified-screen-spec-and-templates.md`](hmi-unified-screen-spec-and-templates.md) — HMI trio
+5. [`online-live-read-guide.md`](online-live-read-guide.md) — read-only live online monitoring
 
-## 我在排障
+## Troubleshooting
 
-1. 先跑 `tia.cmd doctor`（`--fix` 自动补 Openness 用户组）
-2. [`../手册/error-model.md`](../手册/error-model.md) —— 错误形态说明
-3. [`../手册/openness-limitations.md`](../手册/openness-limitations.md) —— Openness **做不到**的事（别在这些上头硬试）
+1. Run `tia.cmd doctor` (`--fix` adds the Openness Windows user group)
+2. [`../manual/error-model.md`](../manual/error-model.md) — error model and exception metadata
+3. [`../manual/openness-limitations.md`](../manual/openness-limitations.md) — what Openness **cannot** do
 
-## 参考与索引（检索用，不必通读）
+## Reference & Index (lookup as needed)
 
-- [`tool-capability-matrix.md`](tool-capability-matrix.md) —— 全部工具能力矩阵（静态快照；运行时以 `tools/list` 为准）
-- [`../manifest/tools-list.json`](../manifest/tools-list.json) —— 工具清单快照
+- [`tool-capability-matrix.md`](tool-capability-matrix.md) — full tool capability matrix (static snapshot; runtime `tools/list` is authoritative)
+- [`../manifest/tools-list.json`](../manifest/tools-list.json) — tool list snapshot
 - [`basic-plc-template-library.md`](basic-plc-template-library.md) / [`plc-network-patterns-expanded.md`](plc-network-patterns-expanded.md) / [`optional-reference-materials.md`](optional-reference-materials.md)
-- [`../手册/TIA_NL_INTENT_RECIPES.md`](../手册/TIA_NL_INTENT_RECIPES.md) —— 自然语言 → 工具序列索引
-- [`server-maturity-roadmap.md`](server-maturity-roadmap.md) / [`verify-low-barrier-features.md`](verify-low-barrier-features.md) —— 路线图与验证记录
+- [`../manual/TIA_NL_INTENT_RECIPES.md`](../manual/TIA_NL_INTENT_RECIPES.md) — natural-language → tool sequence recipes
+- [`server-maturity-roadmap.md`](server-maturity-roadmap.md) / [`verify-low-barrier-features.md`](verify-low-barrier-features.md) — roadmap and verification notes
 
-> 历史提示：`../手册/quickstart.md` 与根 README 内容重叠，以**根 README 为准**。
+> Historical note: `../manual/quickstart.md` overlaps with the root `README.md`; treat the **root `README.md`** as authoritative.

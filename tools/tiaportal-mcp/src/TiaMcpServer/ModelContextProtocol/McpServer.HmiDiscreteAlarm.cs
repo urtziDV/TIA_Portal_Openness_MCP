@@ -6,12 +6,12 @@ using TiaMcpServer.Siemens;
 
 namespace TiaMcpServer.ModelContextProtocol
 {
-    // Partial：WinCC Unified 离散报警。
+    // Partial: WinCC Unified discrete alarms.
     //
-    // 补的洞（2026-09-16 真机发现）：全仓只有 Export/ImportAlarmClasses 和
-    // ImportAlarmTextLists，**没有任何工具能建一条报警**。自动生成的工程因此
-    // 画面上有 HmiAlarmControl、变量表里有 Alm* 位，报警表却是空的 ——
-    // 每一步都 Success，而报警画面在运行时永远不出一条。
+    // Gap filled (found on real hardware 2026-09-16): the repo previously only had Export/ImportAlarmClasses
+    // and ImportAlarmTextLists, with **no tool to create an alarm**. Auto-generated projects ended up with
+    // HmiAlarmControl on screens and Alm* bits in tag tables, yet an empty alarm table —
+    // every step reported Success, while the alarm view stayed permanently blank at runtime.
     public static partial class McpServer
     {
         [McpServerTool(Name = "EnsureUnifiedHmiDiscreteAlarm"), Description("[L2][HMI-Unified]Create or update ONE WinCC Unified discrete alarm (HmiSoftware.DiscreteAlarms) and bind it to a bit of an existing HMI tag. Without this, a generated project ends up with an HmiAlarmControl on screen and Alm* bits in the tag table but an EMPTY alarm list - every step reports success and the alarm screen simply never shows anything at runtime. triggerTag must be an EXISTING HMI tag: a name that does not exist is REFUSED up front (with a sample of the real tag names) instead of being written as a dangling reference that only fails at compile or runtime. Also REFUSED before anything is written (meta.success=false, project untouched), because Openness accepts them and only the HMI compile fails: an alarmClass that does not exist, a trigger tag whose type is not Bool or a bit string (TIA V21 only accepts Bool / Byte / Word / DWord / LWord here: every integer type, signed or unsigned, and Real/String fail the HMI compile), a bit number outside the tag's width, and a tag+bit already used by another discrete alarm. Every property written is read back and compared; any item that cannot be read back, or reads back different, fails the call and says which one - the project may then be half-changed, which is reported rather than hidden. triggerMode accepts only the enum names this TIA version defines (typically OnRisingEdge / OnFallingEdge); an unknown value is rejected with the list of valid ones, never coerced. Requires: Connect + OpenProject; run CompileAndDiagnoseHmi and SaveProject afterwards.")]

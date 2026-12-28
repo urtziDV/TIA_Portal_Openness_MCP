@@ -1,18 +1,22 @@
 using System;
 using TiaMcpServer.ModelContextProtocol;
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  回读里的引号只包单个分量，不包整条路径（公开仓 issue #42）。
+// -----------------------------------------------------------------------------
+//  Quotes in readback wrap individual components only, never the entire path
+//  (issue #42).
 //
-//  缺陷：全局变量回读成 "HMI.Layer_Distance"（SCL 里这是另一个名为 HMI.Layer_Distance 的全局符号），
-//  含特殊字符的成员回读成 "HMI.M/A" / #my var（M/A 会被读成除法，my var 读成两个词）。
+//  Defect: global variables read back as "HMI.Layer_Distance" (in SCL that is
+//  a completely different global symbol named HMI.Layer_Distance), and members
+//  with special characters read back as "HMI.M/A" / #my var (M/A parsed as
+//  division, my var parsed as two tokens).
 //
-//  下面的 StructuredText 是 TIA V21 真实导出（2026-09-17 在无头隔离实例里用 SCL 源生成、
-//  编译 0 错 0 警、ExportBlock 导出），只去掉了 UId 和命名空间。关键事实：
-//  V21 只给全局根分量挂 HasQuotes=true；M/A 与 my var **都不带** HasQuotes，
-//  所以判断要不要引号不能只看这个属性。
-//  断言用的每一行就是当初喂给 TIA 的 SCL 源 —— 回读必须逐行还原。
-// ─────────────────────────────────────────────────────────────────────────────
+//  The StructuredText below is a real TIA V21 export (2026-09-17, compiled with
+//  0 errors / 0 warnings, exported via ExportBlock), with only UIds and
+//  namespaces stripped. Key fact: V21 only sets HasQuotes=true on the global
+//  root component; M/A and my var do NOT carry HasQuotes, so quoting cannot
+//  rely on that attribute alone.
+//  Every assertion line matches the original SCL source fed to TIA.
+// -----------------------------------------------------------------------------
 internal static class SymbolQuotingReadbackTests
 {
     private static string Block(string units) =>
@@ -37,7 +41,7 @@ internal static class SymbolQuotingReadbackTests
 </StructuredText>
 """;
 
-    // 喂给 TIA 的 SCL 源（编译 0 错 0 警），回读必须逐行一致。
+    // Original SCL lines fed to TIA (0 errors / 0 warnings); readback must match line-by-line.
     private static readonly string[] SourceLines =
     {
         "#Postion[1] := 0 + \"HMI\".Layer_Distance;",
@@ -55,12 +59,12 @@ internal static class SymbolQuotingReadbackTests
     {
         string real = LadTextRenderer.Render(Block(SclUnit(RealV21Export)));
         foreach (var line in SourceLines)
-            check(real.Contains(line), "V21 真实导出逐行回读: " + line);
-        check(!real.Contains("\"HMI.Layer_Distance\""), "[哨兵] 引号不许包住整条路径 \"HMI.Layer_Distance\"");
-        check(!real.Contains("\"HMI.M/A\""), "[哨兵] 含 / 的成员不许被并进根分量的引号里");
-        check(!real.Contains("#my var"), "[哨兵] 含空格的局部名不许裸写成 #my var");
+            check(real.Contains(line), "real V21 export line-by-line readback: " + line);
+        check(!real.Contains("\"HMI.Layer_Distance\""), "[sentinel] quotes must not wrap entire path \"HMI.Layer_Distance\"");
+        check(!real.Contains("\"HMI.M/A\""), "[sentinel] member containing '/' must not be merged into root quotes");
+        check(!real.Contains("#my var"), "[sentinel] local name containing space must not appear unquoted as #my var");
 
-        // LAD 操作数走的是同一个 ReadAccess：全局路径同样只引根分量。
+        // LAD operands go through the same ReadAccess: global paths quote only root and special members.
         string lad = LadTextRenderer.Render(Block(
             "<SW.Blocks.CompileUnit ID=\"2\"><AttributeList><NetworkSource><FlgNet><Parts>"
           + "<Access Scope=\"GlobalVariable\" UId=\"21\"><Symbol><Component Name=\"ModbusTCP_DB\" /><Component Name=\"ModbusTcpConfig\" /><Component Name=\"M/A\" /></Symbol></Access>"
@@ -73,21 +77,21 @@ internal static class SymbolQuotingReadbackTests
           + "<Wire><IdentCon UId=\"24\" /><NameCon UId=\"31\" Name=\"operand\" /></Wire>"
           + "</Wires></FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList>"
           + "</SW.Blocks.CompileUnit>"));
-        check(lad.Contains("\"ModbusTCP_DB\".ModbusTcpConfig.\"M/A\""), "LAD 全局操作数只引根分量与特殊成员");
-        check(lad.Contains("\"Run\" ( )"), "[反向哨兵] LAD 单分量全局线圈仍是 \"Run\"");
+        check(lad.Contains("\"ModbusTCP_DB\".ModbusTcpConfig.\"M/A\""), "LAD global operand quotes only root component and special member");
+        check(lad.Contains("\"Run\" ( )"), "[reverse sentinel] LAD single-component global coil remains \"Run\"");
 
-        // 调用实例与具名常量同一条规则：局部名要引号时写 #"名"。
+        // Call instance and named constants follow the same rule: local name needing quotes becomes #"name".
         string inst = LadTextRenderer.Render(Block(SclUnit(
             "<StructuredText><Access Scope=\"Call\"><CallInfo BlockType=\"FB\" Name=\"MotorFb\">"
           + "<Instance Scope=\"LocalVariable\"><Component Name=\"motor 1\" /></Instance>"
           + "<Token Text=\"(\" /><Token Text=\")\" /></CallInfo></Access><Token Text=\";\" /></StructuredText>")));
-        check(inst.Contains("#\"motor 1\"();"), "含空格的多重实例名回读成 #\"motor 1\"()");
+        check(inst.Contains("#\"motor 1\"();"), "multi-instance name with space reads back as #\"motor 1\"()");
 
-        // 反向哨兵：纯标识符不许被多加引号（修过头的形态）。
+        // Reverse sentinel: plain Unicode identifiers must not get unnecessary quotes.
         string plain = LadTextRenderer.Render(Block(SclUnit(
             "<StructuredText><Access Scope=\"LocalVariable\"><Symbol><Component Name=\"Motor\" /><Token Text=\".\" /><Component Name=\"Speed\" /></Symbol></Access>"
           + "<Blank /><Token Text=\":=\" /><Blank />"
-          + "<Access Scope=\"LocalVariable\"><Symbol><Component Name=\"电机速度\" /></Symbol></Access><Token Text=\";\" /></StructuredText>")));
-        check(plain.Contains("#Motor.Speed := #电机速度;"), "[反向哨兵] 纯标识符（含中文）不加引号");
+          + "<Access Scope=\"LocalVariable\"><Symbol><Component Name=\"Velocidad_Válvula\" /></Symbol></Access><Token Text=\";\" /></StructuredText>")));
+        check(plain.Contains("#Motor.Speed := #Velocidad_Válvula;"), "[reverse sentinel] plain identifier (with non-ASCII UTF-8 letters) stays unquoted");
     }
 }

@@ -9,14 +9,14 @@ using TiaMcpServer.Siemens;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Partial: 往已有 CPU / 机架上插入子模块（信号板 SB、信号模块 SM、通信模块 CM）的工具。
+    /// Partial: tools for plugging submodules (signal board SB, signal module SM, communication module CM) into an existing CPU / rack.
     ///
-    /// 和整机添加（AddDevice / AddDeviceWithFallback）走的是两套 Openness API，失败模式也不同，
-    /// 所以单独成域。插完要改起始地址的话，用 SetDeviceItemIoAddress，本域不碰地址。
+    /// Uses a different Openness API and failure mode from whole-device addition (AddDevice / AddDeviceWithFallback),
+    /// so it lives in its own file. To change start addresses after plugging, use SetDeviceItemIoAddress.
     ///
-    /// 本线的 ResponseMessage 只有 Message + Meta，没有三态 Outcome：
-    /// 可判定的失败一律抛 McpException（失败类别与 attempts 一并写进异常正文，否则排障信息就丢了）；
-    /// 只有 Reason=VerifyFailed 这一档是「插没插上答不上来」，见下面的注释。
+    /// ResponseMessage here carries only Message + Meta (no three-state Outcome):
+    /// decidable failures throw McpException (including failure category and attempts in the exception message);
+    /// only Reason=VerifyFailed means "cannot tell if plugged" — see note below.
     /// </summary>
     public static partial class McpServer
     {
@@ -38,10 +38,10 @@ namespace TiaMcpServer.ModelContextProtocol
 
                 if (slots == null)
                 {
-                    // 「没连上」和「路径不存在」都会是 null，对调用方是两件事，一次说清楚。
+                    // "Not connected" and "missing path" both return null; state both clearly.
                     throw new McpException(
-                        $"读不到 '{deviceItemPath}' 的槽位：要么没有连接项目（先 Connect，再 AttachToOpenProject），"
-                        + "要么这个设备项路径不存在（用 GetDeviceItemTree 确认每一段）。",
+                        $"Cannot read slots for '{deviceItemPath}': either no project is connected (call Connect, then AttachToOpenProject), "
+                        + "or the device item path does not exist (use GetDeviceItemTree to verify each segment).",
                         McpErrorCode.InvalidParams);
                 }
 
@@ -70,10 +70,10 @@ namespace TiaMcpServer.ModelContextProtocol
                     });
                 }
 
-                // 槽位是 TIA 运行时报出来的实际占用情况，读到什么报什么。
+                // Slots reflect actual occupancy reported by TIA at runtime.
                 var msg = free.Count == 0
-                    ? $"'{deviceItemPath}' 当前没有空闲槽位（已占 {occupied.Count} 个）。"
-                    : $"'{deviceItemPath}' 有 {free.Count} 个空闲槽位、{occupied.Count} 个已占槽位。";
+                    ? $"'{deviceItemPath}' currently has no free slots ({occupied.Count} occupied)."
+                    : $"'{deviceItemPath}' has {free.Count} free slot(s) and {occupied.Count} occupied slot(s).";
 
                 return new ResponseMessage
                 {
@@ -85,8 +85,8 @@ namespace TiaMcpServer.ModelContextProtocol
                         ["freeSlotCount"] = free.Count,
                         ["freeSlots"] = freeArr,
                         ["occupiedSlots"] = occArr,
-                        ["note"] = "positionNumber 直接喂给 PlugDeviceItem。空闲槽位由 TIA 运行时报告，"
-                                 + "本服务不硬编码任何 CPU 的槽位表。"
+                        ["note"] = "Pass positionNumber directly to PlugDeviceItem. Free slots are reported by TIA at runtime; "
+                                 + "this service does not hardcode slot tables for any CPU."
                     }
                 };
             }
@@ -121,15 +121,13 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 var r = Portal.PlugSubmodule(deviceItemPath, orderNumber, version, positionNumber, name, dryRun);
 
-                // Reason=VerifyFailed 是 Portal 明写的"插完之后重新定位失败，无法确认结果"——
-                // 插没插上答不上来，既不能报成功也不能报失败。本线没有 Unknown 这一档，
-                // 所以它**不抛**，走下面 verified=false 的路径如实说「未验证」。
+                // Reason=VerifyFailed means Portal reported "relocation after plugging failed, outcome unknown" —
+                // neither success nor failure. Without an Unknown state here, do not throw; report verified=false + "UNVERIFIED".
                 var unverified = !r.Ok && string.Equals(r.Reason, "VerifyFailed", StringComparison.Ordinal);
 
                 if (!r.Ok && !unverified)
                 {
-                    // 其余失败类别都是可判定的。attempts 是排障的全部依据，抛异常时正文里必须带上，
-                    // 否则它随 Meta 一起消失，调用方只剩一句"插不上"。
+                    // All other failure categories are decidable. Include attempts in the exception text so troubleshooting data is not lost with Meta.
                     var attemptText = r.Attempts.Count == 0
                         ? ""
                         : " | attempts: " + string.Join("; ", r.Attempts.Take(20));
@@ -148,7 +146,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 {
                     ["timestamp"] = DateTime.Now,
                     ["dryRun"] = dryRun,
-                    // 失败类别是给调用方判定用的结构化字段，别让它只出现在中文正文里。
+                    // Keep failure category as a structured field for callers, not buried only in prose.
                     ["reason"] = r.Reason,
                     ["verified"] = !unverified,
                     ["deviceItemPath"] = deviceItemPath,
@@ -206,18 +204,18 @@ namespace TiaMcpServer.ModelContextProtocol
                 {
                     meta["nextActions"] = new JsonArray
                     {
-                        "SetDeviceItemIoAddress —— 要让输入从 %I2.0 开始就传 startAddress=2（本工具不改地址）",
-                        "CompileSoftware —— 硬件改动必须编译过才算数",
-                        "SaveProject —— 编译 0 错之后再存盘"
+                        "SetDeviceItemIoAddress — pass startAddress=2 to start inputs at %I2.0 (this tool does not edit addresses)",
+                        "CompileSoftware — hardware changes take effect only after compiling",
+                        "SaveProject — save after compiling with 0 errors"
                     };
                 }
 
                 return new ResponseMessage
                 {
                     Message = unverified
-                        ? $"⚠ 未验证：{r.Message} —— PlugNew 已经调用过，模块**可能已经插进去了**，"
-                          + "但读回确认失败，所以无法判定结果。请用 GetDevicePlugLocations 或 TIA 界面核对后再继续，"
-                          + "不要直接重试（会重复插入）。"
+                        ? $"⚠ UNVERIFIED: {r.Message} — PlugNew was called, so the module **may already be plugged**, "
+                          + "but readback confirmation failed. Check with GetDevicePlugLocations or in TIA UI before continuing; "
+                          + "do not retry blindly (would insert a duplicate)."
                         : r.Message,
                     Meta = meta
                 };

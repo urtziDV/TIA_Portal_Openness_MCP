@@ -7,8 +7,10 @@ using TiaMcpServer.Siemens;
 namespace TiaMcpServer.Tests
 {
     /// <summary>
-    /// issue #51：CLI 全局参数写在动词前面被静默当成 MCP 服务器；连接失败只报新起实例那一句。
-    /// issue #50：Unified 连接的 InitialAddress 改写与两端 IP 挑选（DisabledAtStartup / 伙伴读回在 Openness 侧，离线测不到）。
+    /// issue #51: global CLI flags placed before a verb silently fell through to MCP server mode;
+    /// connection failure only reported the newly launched instance error.
+    /// issue #50: Unified connection InitialAddress rewrite and peer IP selection
+    /// (DisabledAtStartup / partner readback live on the Openness side and need real TIA).
     /// </summary>
     internal static class Issue50And51Tests
     {
@@ -21,89 +23,91 @@ namespace TiaMcpServer.Tests
 
         internal static void Run(Action<bool, string> check)
         {
-            // ---- #51 CLI：动词前面的全局参数 ----
+            // ---- #51 CLI: global flags before a verb ----
             var a = CliVerbArgs.ExtractVerbArgs(new[] { "--tia-major-version", "21", "prewarm" }, IsVerb);
-            check(Show(a) == "prewarm --tia-major-version 21", "前置 --tia-major-version 21 后的 prewarm 要进 CLI，实得 " + Show(a));
+            check(Show(a) == "prewarm --tia-major-version 21", "prewarm after leading --tia-major-version 21 enters CLI, got " + Show(a));
 
             a = CliVerbArgs.ExtractVerbArgs(new[] { "--with-ui", "gen", "x.json" }, IsVerb);
-            check(Show(a) == "gen x.json --with-ui", "前置 --with-ui 后的 gen 要进 CLI，实得 " + Show(a));
+            check(Show(a) == "gen x.json --with-ui", "gen after leading --with-ui enters CLI, got " + Show(a));
 
             a = CliVerbArgs.ExtractVerbArgs(new[] { "--tia-portal-location", "D:\\TIA\\Portal V21", "describe", "p.ap21" }, IsVerb);
-            check(Show(a) == "describe p.ap21 --tia-portal-location D:\\TIA\\Portal V21", "带路径值的全局参数要连值跳过，实得 " + Show(a));
+            check(Show(a) == "describe p.ap21 --tia-portal-location D:\\TIA\\Portal V21", "global flag taking a path value skips both flag and value, got " + Show(a));
 
             var plain = new[] { "version", "--tia-major-version", "21" };
-            check(ReferenceEquals(CliVerbArgs.ExtractVerbArgs(plain, IsVerb), plain), "动词本来就在最前时原样返回");
+            check(ReferenceEquals(CliVerbArgs.ExtractVerbArgs(plain, IsVerb), plain), "verb already first returns original array");
 
-            // [反向哨兵] MCP 宿主的启动参数里没有动词：必须照旧走 MCP 服务器，不许被当成 CLI。
+            // [reverse sentinels] MCP host args contain no verb: must stay in MCP server mode.
             check(CliVerbArgs.ExtractVerbArgs(new[] { "--tia-major-version", "21", "--profile", "full" }, IsVerb) == null,
-                "[反向哨兵] 只有全局参数、没有动词 → null（走 MCP 服务器）");
-            check(CliVerbArgs.ExtractVerbArgs(new string[0], IsVerb) == null, "[反向哨兵] 无参数 → null");
+                "[reverse sentinel] only global flags without a verb -> null (MCP server mode)");
+            check(CliVerbArgs.ExtractVerbArgs(new string[0], IsVerb) == null, "[reverse sentinel] no args -> null");
             check(CliVerbArgs.ExtractVerbArgs(new[] { "--tia-major-version", "21", "foo", "version" }, IsVerb) == null,
-                "[反向哨兵] 先碰到不认识的词就不是 CLI 调用 → null");
+                "[reverse sentinel] unknown token before verb is not a CLI call -> null");
 
-            // 位置参数要跳过参数的取值：原来 `gen --tia-major-version 21 x.json` 会把 21 当 spec 路径。
-            check(CliVerbArgs.Positional(new[] { "gen", "--tia-major-version", "21", "x.json" }) == "x.json", "Positional 跳过 --tia-major-version 的值");
-            check(CliVerbArgs.Positional(new[] { "compile", "--plc", "PLC_1", "p.ap21" }) == "p.ap21", "Positional 跳过 --plc 的值");
-            check(CliVerbArgs.Positional(new[] { "gen", "x.json", "--dry-run" }) == "x.json", "Positional 普通情况照旧");
-            check(CliVerbArgs.Positional(new[] { "gen", "--dry-run" }) == null, "[哨兵] 没有位置参数 → null（调用方据此报缺参）");
+            // Positional skips flag values so `gen --tia-major-version 21 x.json` does not treat 21 as spec path.
+            check(CliVerbArgs.Positional(new[] { "gen", "--tia-major-version", "21", "x.json" }) == "x.json", "Positional skips --tia-major-version value");
+            check(CliVerbArgs.Positional(new[] { "compile", "--plc", "PLC_1", "p.ap21" }) == "p.ap21", "Positional skips --plc value");
+            check(CliVerbArgs.Positional(new[] { "gen", "x.json", "--dry-run" }) == "x.json", "Positional works normally");
+            check(CliVerbArgs.Positional(new[] { "gen", "--dry-run" }) == null, "[sentinel] missing positional arg -> null");
 
-            // ---- #51 连接失败文案：附加经过不许丢 ----
+            // ---- #51 connection failure message: preserve attach attempt details ----
             var notes = new List<string>
             {
                 ConnectFailureText.AttachTimedOut(1234, 30000),
                 ConnectFailureText.AttachFailed(5678, new InvalidOperationException("Security error.\r\nsecond line")),
             };
             var msg = ConnectFailureText.AttachThenLaunchFailed(notes, "WithoutUserInterface", "NonRecoverableException: Connection to TiaPortal failed.");
-            check(msg.Contains("PID=1234") && msg.Contains("30s"), "超时的进程要点名并写明等了多久");
-            check(msg.Contains("PID=5678") && msg.Contains("InvalidOperationException: Security error."), "附加异常要带类型和首行");
-            check(!msg.Contains("second line"), "附加异常只取首行，不把整段栈塞进一行");
-            check(msg.Contains("Connection to TiaPortal failed."), "新起实例那句原因也要在");
-            check(msg.Contains("2 running TIA Portal process(es)"), "要说清找到了几个运行中的博途");
-            check(ConnectFailureText.AttachFailed(1, new Exception("")).Contains("(no message)"), "[哨兵] 空消息不许拼出空串");
+            check(msg.Contains("PID=1234") && msg.Contains("30s"), "timed-out process names PID and wait duration");
+            check(msg.Contains("PID=5678") && msg.Contains("InvalidOperationException: Security error."), "attach exception includes type and first line");
+            check(!msg.Contains("second line"), "attach exception keeps only the first line");
+            check(msg.Contains("Connection to TiaPortal failed."), "launch failure reason is preserved");
+            check(msg.Contains("2 running TIA Portal process(es)"), "reports count of running TIA Portal processes");
+            check(ConnectFailureText.AttachFailed(1, new Exception("")).Contains("(no message)"), "[sentinel] empty exception message shows placeholder");
 
-            // ---- #50 InitialAddress：默认串（末尾带分号）改 IP ----
+            // ---- #50 InitialAddress: rewrite IPs on default string (with trailing semicolon) ----
             const string def = "Version=16.0.0.0;CommunicationInterface=Industrial Ethernet;HostAccessPoint=S7ONLINE;HostAddress=192.168.0.2;PlcAddress=192.168.0.1;";
             var composed = HmiConnectionSpec.ComposeInitialAddress(def, "10.0.0.10", "10.0.0.20");
             check(composed == "Version=16.0.0.0;CommunicationInterface=Industrial Ethernet;HostAccessPoint=S7ONLINE;HostAddress=10.0.0.20;PlcAddress=10.0.0.10",
-                "只换两个 IP、其它键原样且顺序不动、不带末尾分号，实得 " + composed);
-            check(!composed.EndsWith(";"), "结果不许带末尾分号（V21 会以 Unsupported format 拒收）");
-            check(HmiConnectionSpec.ComposeInitialAddress(def, "10.0.0.10", null).Contains("HostAddress=192.168.0.2"), "传 null 的键不动");
+                "replaces only the two IPs, preserves key order, strips trailing semicolon, got " + composed);
+            check(!composed.EndsWith(";"), "result must not end with trailing semicolon (V21 rejects it as Unsupported format)");
+            check(HmiConnectionSpec.ComposeInitialAddress(def, "10.0.0.10", null).Contains("HostAddress=192.168.0.2"), "null key leaves value unchanged");
             var kvs = HmiConnectionSpec.ParseInitialAddress(def);
-            check(HmiConnectionSpec.GetValue(kvs, "plcaddress") == "192.168.0.1", "按键名取值不分大小写");
+            check(HmiConnectionSpec.GetValue(kvs, "plcaddress") == "192.168.0.1", "key lookup is case-insensitive");
 
-            // ---- #50 两端 IP 挑选 ----
+            // ---- #50 peer IP selection ----
             var plcNodes = new[] { new HmiConnectionSpec.NodeInfo { Address = "10.0.0.10", Subnet = "PN/IE_1" }, new HmiConnectionSpec.NodeInfo { Address = "10.0.0.10", Subnet = "" } };
             var hmiNodes = new[] { new HmiConnectionSpec.NodeInfo { Address = "10.0.0.20", Subnet = "PN/IE_1" } };
             var pick = HmiConnectionSpec.PickPeerAddresses(plcNodes, hmiNodes);
-            check(pick.PlcIp == "10.0.0.10" && pick.HmiIp == "10.0.0.20" && pick.Reason == null, "同一子网上的一对：确定挑出");
+            check(pick.PlcIp == "10.0.0.10" && pick.HmiIp == "10.0.0.20" && pick.Reason == null, "single shared subnet pair picked deterministically");
 
             var twoPlc = new[] { new HmiConnectionSpec.NodeInfo { Address = "10.0.0.10" }, new HmiConnectionSpec.NodeInfo { Address = "10.0.1.10" } };
             pick = HmiConnectionSpec.PickPeerAddresses(twoPlc, hmiNodes);
-            check(pick.PlcIp == null && pick.Reason != null, "[哨兵] PLC 两个 IP 又无共同子网：答不上来，不许瞎挑");
+            check(pick.PlcIp == null && pick.Reason != null, "[sentinel] two PLC IPs with no shared subnet refuses to guess");
             pick = HmiConnectionSpec.PickPeerAddresses(Enumerable.Empty<HmiConnectionSpec.NodeInfo>(), hmiNodes);
-            check(pick.PlcIp == null && pick.Reason != null, "[哨兵] PLC 没读到节点：答不上来并说明原因");
+            check(pick.PlcIp == null && pick.Reason != null, "[sentinel] no PLC nodes returns null with reason");
 
-            // ---- #13 V21 硬件层建连接：两端节点要挂在同一子网 ----
+            // ---- #13 V21 hardware connection: both nodes must share a subnet ----
             NodeInfoList N(params (string a, string s)[] xs) => new NodeInfoList(xs.Select(x => new HmiConnectionSpec.NodeInfo { Address = x.a, Subnet = x.s }));
             var pair = HmiConnectionSpec.PickSharedSubnetPair(N(("10.0.1.1", "PN_B"), ("10.0.0.1", "PN_A")), N(("10.0.0.3", "PN_A")));
-            check(pair.Plc == 1 && pair.Hmi == 0 && pair.Reason == null, "同一子网上的那一对：挑第二个 PLC 口，实得 " + pair);
+            check(pair.Plc == 1 && pair.Hmi == 0 && pair.Reason == null, "shared subnet selects second PLC port, got " + pair);
             pair = HmiConnectionSpec.PickSharedSubnetPair(N(("10.0.0.1", "PN_A")), N(("10.0.0.3", "")));
-            check(pair.Plc < 0 && (pair.Reason ?? "").Contains("HMI") && (pair.Reason ?? "").Contains("ConnectDeviceNodesToProfinetSubnet"), "[哨兵] HMI 没组网：拒绝并指明下一步，实得 " + pair.Reason);
+            check(pair.Plc < 0 && (pair.Reason ?? "").Contains("HMI") && (pair.Reason ?? "").Contains("ConnectDeviceNodesToProfinetSubnet"),
+                "[sentinel] un-networked HMI refused with next step, got " + pair.Reason);
             pair = HmiConnectionSpec.PickSharedSubnetPair(N(("10.0.0.1", "")), N(("10.0.0.3", "PN_A")));
-            check(pair.Plc < 0 && (pair.Reason ?? "").Contains("PLC"), "[哨兵] PLC 没组网：拒绝，实得 " + pair.Reason);
+            check(pair.Plc < 0 && (pair.Reason ?? "").Contains("PLC"), "[sentinel] un-networked PLC refused, got " + pair.Reason);
             pair = HmiConnectionSpec.PickSharedSubnetPair(N(("10.0.0.1", "PN_A")), N(("10.0.0.3", "PN_B")));
-            check(pair.Plc < 0 && (pair.Reason ?? "").Contains("PN_A") && (pair.Reason ?? "").Contains("PN_B"), "[哨兵] 两条不同子网：拒绝并列出两边子网，实得 " + pair.Reason);
+            check(pair.Plc < 0 && (pair.Reason ?? "").Contains("PN_A") && (pair.Reason ?? "").Contains("PN_B"),
+                "[sentinel] different subnets refused listing both subnet names, got " + pair.Reason);
             pair = HmiConnectionSpec.PickSharedSubnetPair(N(("10.0.0.1", "")), N(("10.0.0.3", "")));
-            check(pair.Plc < 0 && pair.Reason != null, "[哨兵] 两端都没组网：空子网名不算同一子网，实得 " + pair);
+            check(pair.Plc < 0 && pair.Reason != null, "[sentinel] empty subnet names do not count as shared subnet, got " + pair);
             pair = HmiConnectionSpec.PickSharedSubnetPair(N(), N(("10.0.0.3", "PN_A")));
-            check(pair.Plc < 0 && pair.Reason != null, "[哨兵] PLC 无以太网口：拒绝");
+            check(pair.Plc < 0 && pair.Reason != null, "[sentinel] PLC with no Ethernet port refused");
 
             var hwMsg = HmiConnectionSpec.HardwareCreateFailed("HMI_RT_1", "PLC_1", "Error when calling method 'Create'", new[] { "HMI_Connection_1" });
-            check(hwMsg.Contains("HMI_Connection_1") && hwMsg.Contains("reuse"), "HMI 上已有连接时点明它挡住了第二条，实得 " + hwMsg);
+            check(hwMsg.Contains("HMI_Connection_1") && hwMsg.Contains("reuse"), "existing HMI connection is called out as blocking a second one, got " + hwMsg);
             hwMsg = HmiConnectionSpec.HardwareCreateFailed("HMI_RT_1", "PLC_1", "x", new[] { "", " " });
-            check(!hwMsg.Contains("already has"), "没有现成连接时不提「已有连接」");
+            check(!hwMsg.Contains("already has"), "no mention of existing connection when none exist");
             check(HmiConnectionSpec.ClassicPanelOnV20("HMI_RT_2").Contains("V21") && !HmiConnectionSpec.ClassicPanelOnV20("HMI_RT_2").Contains("cannot create classic HMI connections (the classic"),
-                "V20 经典屏报错指向 V21，不再说「Openness 建不了经典连接」");
+                "V20 classic panel error points to V21 instead of claiming Openness cannot create classic connections");
         }
 
         private sealed class NodeInfoList : List<HmiConnectionSpec.NodeInfo>

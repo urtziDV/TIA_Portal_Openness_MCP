@@ -26,7 +26,7 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 info["ok"] = false;
                 info["error"] = "Global library directory not found.";
-                info["recommendations"] = new JsonArray("确认路径指向全局库目录，或传入包含 System/XRef 子目录的库根目录。");
+                info["recommendations"] = new JsonArray("Confirm the path points to a global library directory, or pass a library root containing System/XRef subdirectories.");
                 return info;
             }
 
@@ -286,7 +286,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 }
                 catch
                 {
-                    // 全局库大多是二进制，字符串提示只做尽力扫描。
+                    // Global libraries are mostly binary; string hints are best-effort only.
                 }
             }
 
@@ -342,14 +342,14 @@ namespace TiaMcpServer.ModelContextProtocol
         {
             var list = new JsonArray
             {
-                "离线扫描只能证明库包结构和核心文件存在，不能证明库对象可被 TIA Openness 枚举或导入。",
-                "下一步应在已连接 TIA 的前提下运行 ProbeGlobalLibrary，只读列出 MasterCopies/Types/Folders。",
-                "在 ProbeGlobalLibrary 未读回对象层级前，不要承诺从全局库批量导入 HMI 模板或面板对象。",
-                "导入类功能必须先在临时项目验证：导入、读回、编译/校验、保存报告，然后再开放给真实项目使用。"
+                "Offline scanning can only prove library package structure and core file existence, not that objects can be enumerated or imported via TIA Openness.",
+                "Next step: run ProbeGlobalLibrary while connected to TIA to list MasterCopies/Types/Folders read-only.",
+                "Do not promise batch import of HMI templates or faceplate objects from a global library before ProbeGlobalLibrary reads back the object hierarchy.",
+                "Import features must be verified on a temporary project first: import, read back, compile/validate, and save report before enabling for real projects."
             };
             if (info["ok"]?.GetValue<bool>() != true)
             {
-                list.Add("当前库包缺少 PEData.plf、PEData.idx 或 XRef.db，优先检查参考库路径是否完整。");
+                list.Add("Library package is missing PEData.plf, PEData.idx, or XRef.db; check that the reference library path is complete.");
             }
             return list;
         }

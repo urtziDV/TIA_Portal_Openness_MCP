@@ -1,148 +1,140 @@
-# 把博途工程放进 Git —— 版本控制接口（VCI）使用指南
+# Put TIA Portal Projects in Git — Version Control Interface (VCI) Guide
 
-> 适用：TIA Portal **V21 及以上**（VCI 是 V21 引入的能力）。V20 及以下没有这套接口。
+> Applies to: TIA Portal **V21 and later** (VCI was introduced in V21). V20 and earlier do not expose this API.
 
-博途工程是二进制的，Git 没法 diff，所以长期以来"版本管理"只能靠**另存为一堆日期文件夹**。
-V21 的版本控制接口（Version Control Interface）解决了这件事：**工作区**就是一个普通文件夹，
-里面每个对象一份文本文件（`.xml` / SimaticML），可 diff、可 commit、可 review。
+TIA Portal projects are binary files that Git cannot diff, so "version control" historically meant saving piles of dated folders.
+V21's Version Control Interface (VCI) solves this: a **workspace** is an ordinary directory containing one text file (`.xml` / SimaticML) per object — diffable, committable, and reviewable.
 
-本 MCP 把整圈做成了几条命令，**全程不需要在博途界面里点任何东西**。
+This MCP wraps the full cycle in a few commands with **no clicking required in the TIA Portal UI**.
 
 ---
 
-## 30 秒上手
+## 30-Second Quickstart
 
-对 AI 说：
+Tell your AI:
 
+```text
+Put the current project into Git using workspace D:\repos\my-plc
 ```
-把当前工程放进 Git，工作区用 D:\repos\my-plc
-```
 
-AI 会依次调用：
+The AI calls:
 
-```
+```text
 CreateVersionControlWorkspace(workspaceName="git", folderPath="D:\repos\my-plc")
-ConnectProjectToWorkspace(dryRun=false)          ← 整个工程自动纳管，一个块都不用手点
+ConnectProjectToWorkspace(dryRun=false)          ← auto-connects the whole project; no manual clicking
 SyncVersionControlWorkspace(direction="ProjectToWorkspace", dryRun=false)
 ```
 
-然后在那个文件夹里：
+Then inside that folder:
 
 ```bash
-git init && git add -A && git commit -m "PLC 程序基线"
+git init && git add -A && git commit -m "PLC program baseline"
 ```
 
-**完事。** 之后每次程序改了，问一句"哪些块变了"即可：
+**Done.** Whenever blocks change, ask which ones changed:
 
-```
+```text
 GetVersionControlStatus(changedOnly=true)
 → A3_4_Hoist | Unequal | ...
 ```
 
-导出并提交：
+Export and commit:
 
-```
+```text
 SyncVersionControlWorkspace(direction="ProjectToWorkspace", dryRun=false)
-git add -A && git commit -m "修起升速度分发"
+git add -A && git commit -m "Fix hoist speed distribution"
 ```
 
 ---
 
-## 五个工具
+## Five Tools
 
-| 工具 | 干什么 | 档位 |
+| Tool | Purpose | Tier |
 |---|---|---|
-| `CreateVersionControlWorkspace` | 建工作区，指向一个文件夹（**建议就用 Git 工作树**） | 免费 |
-| `ConnectProjectToWorkspace` | **整工程自动纳管**：遍历工程树，把所有支持的对象纳入版本管理 | 免费 |
-| `GetVersionControlWorkspaces` | 列出工作区（名字、磁盘路径、已纳管对象数） | 免费 |
-| `GetVersionControlStatus` | **逐对象比对**：哪些块与文本文件不一致 —— 这就是 change log 的输入 | 免费 |
-| `SyncVersionControlWorkspace` `direction=ProjectToWorkspace` | 工程 → 文本（**导出，提交前跑**） | 免费 |
-| `SyncVersionControlWorkspace` `direction=WorkspaceToProject` | 文本 → 工程（**还原**，会覆盖工程里的块） | Pro |
+| `CreateVersionControlWorkspace` | Create a workspace pointing to a folder (**recommended: your Git working tree**) | Standard |
+| `ConnectProjectToWorkspace` | **Whole-project auto-enrollment**: walks the tree and connects all supported objects | Standard |
+| `GetVersionControlWorkspaces` | List workspaces (name, disk path, connected object count) | Standard |
+| `GetVersionControlStatus` | **Per-object compare**: which blocks differ from the text files (feeds changelog) | Standard |
+| `SyncVersionControlWorkspace` `direction=ProjectToWorkspace` | Project → text (**export before committing**) | Standard |
+| `SyncVersionControlWorkspace` `direction=WorkspaceToProject` | Text → project (**restore; overwrites blocks in the project**) | Write-back / Pro |
 
-分层的逻辑很简单：**只读工程、只写文本的全部免费**；唯一会**改你工程**的操作（把某个 Git 版本灌回工程）需要 Pro。
-
-写操作默认 `dryRun=true`，先告诉你会做什么，确认后再传 `dryRun=false`。
+Write operations default to `dryRun=true` so they preview what will happen before you pass `dryRun=false`.
 
 ---
 
-## 覆盖范围：能管什么、不能管什么
+## Coverage: What VCI Manages and What It Cannot
 
-✅ **能**：FC / FB / OB / DB、PLC 变量表、PLC 数据类型（UDT） —— 即**整个程序侧**。
+**Supported:** FC / FB / OB / DB, PLC tag tables, PLC data types (UDTs) — i.e., **the entire program side**.
 
-❌ **不能**：
-- **硬件组态**（设备、模块、子网）—— VCI 不支持，`GetSupportedFileFormats` 直接返回"不支持"。
-  硬件仍需 `.ap21` 备份，或用 CAx/AML 导出。
-- **专有技术保护（know-how protected）的块** —— 博途拒绝导出：
+**Not supported:**
+- **Hardware configuration** (devices, modules, subnets) — VCI does not support them (`GetSupportedFileFormats` reports unsupported). Keep `.ap21` backups or CAx/AML exports for hardware.
+- **Know-how protected blocks** — TIA refuses export:
   `The block is know-how protected. Export is not possible.`
-  这类块会在纳管结果里被明确列出，不会被静默跳过。
+  Such blocks are explicitly listed in the result and never silently skipped.
 
-`ConnectProjectToWorkspace` 采用**粗粒度优先**：能整体纳管的对象就整体纳管，不再往下拆；
-不支持的对象**逐条报出来**，绝不静默丢弃。
+`ConnectProjectToWorkspace` uses **coarse-grained-first** enrollment: it maps parent objects when supported instead of splitting further, and reports every unsupported object explicitly.
 
 ---
 
-## 三个必须知道的行为（不知道会以为工具坏了）
+## Three Behaviors You Must Know
 
-### 1. 改完要**编译**，才导得出
+### 1. Compile After Editing Before Exporting
 
-块改动后处于"不一致"状态，博途拒绝导出：
+Modified blocks sit in an "inconsistent" state, and TIA refuses to export them:
 
-```
+```text
 The block is inconsistent. Compile the block prior to export.
 ```
 
-- **检测**不受影响：改完立刻就能看出这个块变了，**哪怕还没存盘**。
-- **导出**必须等编译。在博途里编译一次（或调 `CompileSoftware`），再同步即可。
+- **Detection** is unaffected: changes show up immediately even before saving.
+- **Export** requires compilation first (in TIA UI or via `CompileSoftware`), then sync.
 
-### 2. `Unequal` 不等于"内容真的变了"
+### 2. `Unequal` Does Not Always Mean Content Changed
 
-比对不是纯内容比对。`git checkout` / `git pull` 把文件原样重写一遍（内容相同、时间戳变），
-同样会被判成 `Unequal`。**自动化脚本在提交前应再看一眼 `git status` 有没有真差异**，
-否则会刷出一串空提交。
+Comparison is not purely content-based. Rewriting an identical file (e.g., `git checkout` / `git pull` changing timestamps) can still mark an object `Unequal`. **Check `git status` for real diffs before committing** to avoid empty commits.
 
-### 3. 已经同步过的对象不能再"强制同步"
+### 3. Already-Equal Objects Cannot Be Force-Synced
 
-对状态为 `Equal` 的映射调用同步，博途会直接拒绝：
+Calling synchronize on a mapping whose compare status is `Equal` is rejected by TIA:
 
-```
+```text
 Synchronize cannot be called on a workspace mapping that has a compare status of equal.
 ```
 
-所以本工具**始终跳过 Equal 的对象**，并在结果里报出跳过数量。
+This tool **always skips `Equal` objects** and reports the skipped count.
 
 ---
 
-## 工作区的 Git 侧建议
+## Git Configuration Tips for the Workspace
 
-导出文件是 **UTF-8 with BOM + CRLF**，中文块名很常见。建 `.gitattributes`：
+Exported files are **UTF-8 with BOM + CRLF**, and non-ASCII block names are common. Create `.gitattributes`:
 
-```
+```text
 *.xml   text eol=crlf working-tree-encoding=UTF-8
 *.s7dcl text eol=crlf working-tree-encoding=UTF-8
 *.s7res text eol=crlf working-tree-encoding=UTF-8
 ```
 
-再配 `git config core.quotepath false`，`git log --stat` 里的中文块名才不会变成八进制转义。
+Also run `git config core.quotepath false` so non-ASCII block names display cleanly in `git log --stat` instead of octal escapes.
 
 ---
 
-## 想全自动？看 `tools/vci-watch/`
+## Want It Automated? See `tools/vci-watch/`
 
-仓库里附了一个小看门狗：**程序一改一编译，自动导出、写 CHANGELOG、`git commit`**，
-工程师什么都不用做。它只用免费档的工具，代码不到 300 行，可以直接抄去改。
-详见 [`tools/vci-watch/README.md`](../tools/vci-watch/README.md)。
+The repo includes a lightweight watcher: **when a program changes and compiles, it exports, updates a changelog, and runs `git commit` automatically.** It uses read-only/export tools only and is under 300 lines of code.
+See [`tools/vci-watch/README.md`](../tools/vci-watch/README.md).
 
 ---
 
-## 一次真实规模的参考数据
+## Real-World Reference Numbers
 
-某台起重机项目（5 台 PLC、159 MB 工程）：
+A crane project (5 PLCs, 159 MB project):
 
-| 动作 | 数量 / 耗时 |
+| Operation | Count / Duration |
 |---|---|
-| 整工程自动纳管 | **345 个对象**，无头实例约 165 秒（博途界面开着时约 265 秒） |
-| 后续状态检查 | 3～10 秒（界面开着时约 80 秒） |
-| 单块导出 | 约 2 秒 |
-| 文本仓体积 | 345 个 `.xml`，约 22 MB |
+| Whole-project auto-connect | **345 objects**, ~165 s headless (~265 s with TIA GUI open) |
+| Subsequent status check | 3–10 s (~80 s with GUI open) |
+| Single-block export | ~2 s |
+| Text repo size | 345 `.xml` files, ~22 MB |
 
-纳管失败 2 个，原因都被明确报出：一个块不一致（需先编译），一个是专有技术保护块。
+2 objects failed to enroll, both reported explicitly: one inconsistent block (needed compile) and one know-how protected block.

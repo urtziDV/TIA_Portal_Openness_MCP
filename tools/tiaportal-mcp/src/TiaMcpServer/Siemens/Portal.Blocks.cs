@@ -42,14 +42,13 @@ namespace TiaMcpServer.Siemens
         #region blocks/types
 
         /// <summary>
-        /// 按名字在一个组里定位**唯一一个**对象。三级次序，专治「返回错块还冠上你请求的名字」：
-        /// 1) 先按字面精确同名（OrdinalIgnoreCase）—— 西门子块名里常带 '.'，而 '.' 在 _regexChars 里，
-        ///    老代码见到 '.' 就直接当正则走，于是请求 "FB_Motor.V2" 会被没锚定的 IsMatch 匹配上
-        ///    "X_FB_MotorAV2_Old"，FirstOrDefault 把排在前面的那个错块返回、调用方还以为拿到的是自己要的；
-        /// 2) 没有同名、且名字确实含元字符时才当模式用，并且**锚定** ^(?:...)$ ——
-        ///    保留模式能力，但杜绝部分命中；正则非法则返回 null（等同找不到，与老行为一致）；
-        /// 3) 锚定后仍命中多个 → 宁可报歧义也不猜（团队在删除口早就拒绝含元字符的路径，
-        ///    读/导出口一直没堵，这里补上）。
+        /// Locates a **single** object by name within a group using a 3-tier order to avoid returning the wrong block:
+        /// 1) Exact literal match first (OrdinalIgnoreCase) — Siemens block names often contain '.', which is in
+        ///    _regexChars; previously seeing '.' immediately triggered an unanchored regex IsMatch, so requesting
+        ///    "FB_Motor.V2" could match "X_FB_MotorAV2_Old" and return the wrong block via FirstOrDefault;
+        /// 2) Only when no exact match exists and the name contains metacharacters, treat it as an **anchored**
+        ///    regex ^(?:...)$ — preserves pattern support without partial matches; invalid regex returns null;
+        /// 3) If anchored regex still matches multiple items, report ambiguity instead of guessing.
         /// </summary>
         private T? ResolveSingleByName<T>(IEnumerable<T> items, string name, Func<T, string> nameOf, string kind)
             where T : class
@@ -76,7 +75,7 @@ namespace TiaMcpServer.Siemens
                 return null;
             }
 
-            // 匹配与抛歧义都放在 try 之外：否则「歧义」这个异常会被上面捕获非法正则的 catch 吞成 null。
+            // Run matching and ambiguity throw outside the try so ambiguity is not swallowed as invalid regex.
             var matches = items.Where(i => regex.IsMatch(nameOf(i))).Take(11).ToList();
             if (matches.Count == 0)
             {
@@ -170,10 +169,9 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 取块清单。**没打开项目时返回 null，不是空列表** —— 这两件事对调用方完全不同：
-        /// 空列表意味着「这个 PLC 里确实没有块」，null 意味着「根本没查成」。
-        /// 以前返回 `[]`，于是工具层那句 `if (list != null)` 恒为真、`else throw` 永不执行，
-        /// 离线调用得到「成功，0 个块」—— 调用方据此认定这个 PLC 是空的，继续往下走。
+        /// Returns the block list, or **null when no project is open** (distinct from an empty list):
+        /// an empty list means "this PLC truly has no blocks", whereas null means "could not query".
+        /// Previously returning `[]` caused callers to treat an offline call as "success, 0 blocks".
         /// </summary>
         public List<PlcBlock>? GetBlocks(string softwarePath, string regexName = "")
         {
@@ -186,9 +184,8 @@ namespace TiaMcpServer.Siemens
 
             var list = new List<PlcBlock>();
 
-            // 路径解析不到 ≠ 这个 PLC 里没有块。原来两件事都返回空列表，于是把 softwarePath
-            // 写错也得到「成功，0 个块」—— 调用方（尤其是模型）会据此认为 PLC 是空的，
-            // 转头去建一堆已经存在的块。真机实测过这条：传 'PLC_NOT_EXIST_XYZ' 得到 success=true。
+            // Unresolved path != empty PLC. Previously both returned an empty list, so a typo like
+            // 'PLC_NOT_EXIST_XYZ' returned success=true with 0 blocks.
             var softwareContainer = GetSoftwareContainer(softwarePath);
             if (softwareContainer?.Software is not PlcSoftware plcSoftware)
             {
@@ -210,14 +207,12 @@ namespace TiaMcpServer.Siemens
             }
             catch (PortalException)
             {
-                // 参数类错误（比如 regexName 不是合法正则）要原样上抛：包成「遍历失败」
-                // 会给出一个**不准确**的原因，调用方照着去查 Openness 就跑偏了。
+                // Rethrow parameter errors (e.g. invalid regexName) verbatim instead of wrapping as enumeration failure.
                 throw;
             }
             catch (Exception ex)
             {
-                // 遍历炸在半路时原来只记日志、把**残缺的**列表当完整结果返回。
-                // 「少了几个块」比「一个都没有」更难发现，因为它看起来完全正常。
+                // Previously a mid-walk failure logged and returned a partial list as complete.
                 throw new PortalException(PortalErrorCode.OpennessError,
                     $"GetBlocks: block enumeration failed after {list.Count} block(s) in '{softwarePath}'; "
                     + "the returned list would have been INCOMPLETE, so it is not returned at all. "
@@ -252,7 +247,7 @@ namespace TiaMcpServer.Siemens
             return null;
         }
 
-        /// <summary>同 GetBlocks：没打开项目时返回 null，别把「没查成」伪装成「确实没有」。</summary>
+        /// <summary>Same contract as GetBlocks: return null when no project is open rather than masquerading as empty.</summary>
         public List<PlcType>? GetTypes(string softwarePath, string regexName = "")
         {
             _logger?.LogInformation("Getting types...");
@@ -264,7 +259,7 @@ namespace TiaMcpServer.Siemens
 
             var list = new List<PlcType>();
 
-            // 与 GetBlocks 同因：路径解析不到 ≠ 这个 PLC 没有 UDT。
+            // Same as GetBlocks: unresolved path != PLC has no UDTs.
             var softwareContainer = GetSoftwareContainer(softwarePath);
             if (softwareContainer?.Software is not PlcSoftware plcSoftware)
             {
@@ -286,7 +281,7 @@ namespace TiaMcpServer.Siemens
             }
             catch (PortalException)
             {
-                throw;   // 同上：参数类错误不许被包成「遍历失败」
+                throw;   // As above: never wrap parameter errors as enumeration failures.
             }
             catch (Exception ex)
             {
@@ -419,7 +414,7 @@ namespace TiaMcpServer.Siemens
         //      supported."). The XML builders historically hardcode V21, so on a V20 portal
         //      every import fails. The header is rewritten to the detected major version.
         //   2) Encoding/BOM: block/type XML carrying Chinese comments must be UTF-8 *with BOM*
-        //      or TIA imports the text as mojibake (中文乱码). Callers (and the model that wrote
+        //      or TIA imports the text as mojibake (encoding corruption). Callers (and the model that wrote
         //      the file) frequently emit BOM-less UTF-8, so we always re-emit with a BOM here.
         private const string ImportCopyPrefix = "tia_mcp_import_";
 
@@ -1382,17 +1377,14 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 上一次 <see cref="ImportBlocksFromDocuments"/> 里**逐文件失败的原因**。
-        ///
-        /// 这个属性存在的理由：原来每个文件的导入异常只 `LogWarning` 就吞掉，函数返回空列表，
-        /// 工具层于是报「0 blocks imported，无警告」—— 调用方（尤其是弱模型）只能得出
-        /// 「这个服务器坏了」的结论，而真相往往只是文档里某一个元素不合法。
-        /// Openness 对 .s7dcl 是**原子失败且不给行号**的，把仅有的这点异常文本也扔掉，
-        /// 等于把唯一的诊断线索销毁。
+        /// Per-file failure reasons from the last <see cref="ImportBlocksFromDocuments"/> call.
+        /// Previously per-file exceptions were only logged and swallowed, returning an empty list with no warnings.
+        /// Openness fails .s7dcl atomically without line numbers, so preserving this exception text is the only
+        /// diagnostic clue available.
         /// </summary>
         public IReadOnlyList<string> LastImportFromDocumentsFailures { get; private set; } = new List<string>();
 
-        /// <summary>上一次扫描到的 .s7dcl 文件数（未经 regex 过滤）。0 和「都失败了」是两回事。</summary>
+        /// <summary>Number of .s7dcl files scanned in the last call (before regex filtering), distinguishing 0 files from all-failed.</summary>
         public int LastImportFromDocumentsScanned { get; private set; }
 
         public IEnumerable<PlcBlock>? ImportBlocksFromDocuments(string softwarePath, string groupPath, string importPath, string regexName, ImportDocumentOptions option, bool preservePath = false)
@@ -1440,9 +1432,8 @@ namespace TiaMcpServer.Siemens
                         var name = Path.GetFileNameWithoutExtension(file.Name);
                         if (rx != null && !rx.IsMatch(name))
                         {
-                            // 被 regex 滤掉也要留痕：「文件在、但被你自己的 regexName 挡了」
-                            // 和「文件不合法」是完全不同的两件事，报同一个 0 会把人带偏。
-                            failures.Add($"{name}: 被 regexName '{regexName}' 过滤，未尝试导入");
+                            // Record regex-filtered files too so "filtered out by regexName" is distinct from "invalid file".
+                            failures.Add($"{name}: filtered out by regexName '{regexName}', import not attempted");
                             continue;
                         }
 
@@ -1464,15 +1455,15 @@ namespace TiaMcpServer.Siemens
                             }
                             else
                             {
-                                // State 不是 Success 也是失败，只是不抛异常 —— 以前这条路径连日志都没有。
-                                failures.Add($"{name}: ImportFromDocuments 返回 state="
-                                             + (result?.State.ToString() ?? "null") + "，整份文档未导入");
+                                // Non-Success State is also a failure even when no exception is thrown.
+                                failures.Add($"{name}: ImportFromDocuments returned state="
+                                             + (result?.State.ToString() ?? "null") + ", document set was not imported");
                             }
                         }
                         catch (EngineeringNotSupportedException ex)
                         {
                             _logger?.LogWarning(ex, "Skipping '{Name}': not supported (likely mixed languages)", name);
-                            failures.Add($"{name}: 本版本不支持（常见于混编语言）—— {ex.Message}");
+                            failures.Add($"{name}: not supported on this version (often mixed languages) — {ex.Message}");
                         }
                         catch (Exception ex)
                         {

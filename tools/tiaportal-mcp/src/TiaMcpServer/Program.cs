@@ -28,9 +28,8 @@ namespace TiaMcpServer
         {
             try
             {
-                // Force stdin/stdout to UTF-8 (no BOM). Without this, on zh-CN Windows the
-                // default Console encoding is GBK (CP936), which mangles Chinese project
-                // names, comments, HMI labels, and any non-ASCII characters in JSON-RPC.
+                // Force stdin/stdout to UTF-8 (no BOM) so accented Spanish text, symbols,
+                // project names, comments, and HMI labels survive JSON-RPC intact.
                 try
                 {
                     var utf8NoBom = new UTF8Encoding(false);
@@ -51,6 +50,8 @@ namespace TiaMcpServer
                 LogDiag($"Args: {HttpSecurity.RedactArgs(args)}");
 
                 var options = CliOptions.ParseArgs(args);
+                I18n.Loc.SetFromCli(options.Language);
+                ModelContextProtocol.AuditLogger.Configure(options.AuditLogPath);
 
                 // Default logging to stderr (mode 1) when the user doesn't pass --logging,
                 // so errors are visible out of the box. Users can opt out with --logging 0
@@ -104,18 +105,16 @@ namespace TiaMcpServer
                             $"Run the V{tiaMajorVersion} exe from the bundle, or pass --tia-major-version {EngineRouter.CompiledTiaMajorVersion} to force.");
                 }
 
-                // 静态自检也会枚举 MCP 工具特性，方法签名里引用的 Siemens 程序集需要先能被解析。
-                // 这里只注册程序集解析器，不初始化 Openness，也不连接或打开 TIA 项目。
+                // Static self-tests enumerate MCP tool attributes whose signatures reference Siemens assemblies.
+                // Register only the assembly resolver here without initializing Openness or opening a TIA project.
                 AppDomain.CurrentDomain.AssemblyResolve += Engineering.Resolver;
 
                 // Headless by default for fast startup; --with-ui launches the full GUI for inspection.
-                // Flag lives on Engineering (Siemens-free) so setting it here doesn't force the CLR to
-                // load the Portal type (its Siemens.Engineering fields) at Main's JIT time.
-                // Tool roster size. --profile wins over TIA_MCP_PROFILE; default is lite.
-                // Must be applied before the MCP host is built, since it decides tools/list.
+                // Tool roster size: --profile wins over TIA_MCP_PROFILE; default is lite.
                 ModelContextProtocol.McpServer.SetProfileOverride(options.Profile);
-                // --read-only (#67): enforced per call in WrapTools and inside CallTool.
-                ModelContextProtocol.ReadOnlyPolicy.EnableFromCli(options.ReadOnly);
+                // Two-tier safe-by-default policy: read-only unless --allow-write / --allow-plc-download.
+                // --read-only forces strict read-only even if opt-in flags are present.
+                ModelContextProtocol.ReadOnlyPolicy.Configure(options.ReadOnly, options.AllowWrite, options.AllowPlcDownload);
 
                 Engineering.LaunchWithUserInterface = options.PortalWithUserInterface;
                 LogDiag(options.PortalWithUserInterface
@@ -321,8 +320,9 @@ namespace TiaMcpServer
                     catch (FileNotFoundException ex)
                     {
                         LogDiag("Openness.Initialize failed: FileNotFoundException");
-                        LogDiag($"FIX: TIA Portal V{Engineering.TiaMajorVersion} (with the Openness option) was not found on this machine. Install it, or pass --tia-major-version <n> matching the installed version, or set the TiaPortalLocation environment variable to the install path. Run `tia.cmd doctor` for a full check.");
-                        LogDiag($"修复：本机未找到 TIA Portal V{Engineering.TiaMajorVersion}（含 Openness 组件）。请安装对应版本，或用 --tia-major-version 指定已装版本，或设置 TiaPortalLocation 环境变量指向安装目录。可运行 tia.cmd doctor 一键体检。");
+                        LogDiag(I18n.Loc.T(
+                            $"FIX: TIA Portal V{Engineering.TiaMajorVersion} (with the Openness option) was not found on this machine. Install it, or pass --tia-major-version <n> matching the installed version, or set the TiaPortalLocation environment variable to the install path. Run `tia.cmd doctor` for a full check.",
+                            $"SOLUCION: No se encontro TIA Portal V{Engineering.TiaMajorVersion} (con la opcion Openness) en este equipo. Instalalo, pasa --tia-major-version <n> acorde a la version instalada o configura la variable TiaPortalLocation con la ruta de instalacion. Ejecuta `tia.cmd doctor` para una revision completa."));
                         LogDiag($"FileName: {ex.FileName}");
                         if (!string.IsNullOrWhiteSpace(ex.FusionLog))
                         {
@@ -543,8 +543,9 @@ namespace TiaMcpServer
                 else
                 {
                     LogDiag("User is not in the required group 'Siemens TIA Openness'. Exiting.");
-                    LogDiag("FIX: run this exe with `doctor` (e.g. tia.cmd doctor --fix) or add your Windows user to the local group 'Siemens TIA Openness' (lusrmgr.msc), then sign out/in and restart the AI client.");
-                    LogDiag("修复：运行 tia.cmd doctor --fix，或手动把当前 Windows 用户加入本地组 'Siemens TIA Openness'（lusrmgr.msc），注销重登后重启 AI 客户端。");
+                    LogDiag(I18n.Loc.T(
+                        "FIX: run this exe with `doctor` (e.g. tia.cmd doctor --fix) or add your Windows user to the local group 'Siemens TIA Openness' (lusrmgr.msc), then sign out/in and restart the AI client.",
+                        "SOLUCION: ejecuta este ejecutable con `doctor` (p. ej. tia.cmd doctor --fix) o anade tu usuario de Windows al grupo local 'Siemens TIA Openness' (lusrmgr.msc), cierra sesion, vuelve a entrar y reinicia el cliente IA."));
                     Environment.ExitCode = 2;
                 }
             }
@@ -617,10 +618,8 @@ namespace TiaMcpServer
                         .WithStdioServerTransport();
                     // TIA_MCP_PROFILE=lite → only [L0]/[L1] essentials (weak models / capped hosts).
                     //
-                    // 两个分支都走 WrapTools：参数诊断和大响应分页是**每个工具都该有**的能力，
-                    // 而原来的 `WithToolsFromAssembly()` 直接把工具塞进容器，中间没有插手的余地 ——
-                    // 于是 full profile 下少传一个必填参数只会得到「An error occurred invoking 'X'.」，
-                    // 大响应被截断后也拿不回后半段。改成先取列表再包装。
+                    // Both branches go through WrapTools so policy, audit logging, arg diagnostics,
+                    // serialization gate, and response paging apply identically to lite and full profiles.
                     mcp.WithTools(ModelContextProtocol.McpServer.WrapTools(
                         ModelContextProtocol.McpServer.IsLiteProfile()
                             ? ModelContextProtocol.McpServer.GetLiteTools()
@@ -723,7 +722,7 @@ namespace TiaMcpServer
                         o.ServerInstructions = ModelContextProtocol.McpGuides.ServerInstructions;
                     })
                     .WithStreamServerTransport(httpToMcp, mcpToHttp);
-                // 同 stdio 那处：两个分支都走 WrapTools，别让 HTTP 这条路少一层能力。
+                // Same as stdio: wrap both lite and full profiles so HTTP keeps every safety layer.
                 mcpHttp.WithTools(ModelContextProtocol.McpServer.WrapTools(
                     ModelContextProtocol.McpServer.IsLiteProfile()
                         ? ModelContextProtocol.McpServer.GetLiteTools()

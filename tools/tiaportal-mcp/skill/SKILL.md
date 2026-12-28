@@ -1,6 +1,6 @@
 ---
 name: tiaportal-mcp
-description: Drive Siemens TIA Portal (博途) end-to-end through the TiaMcpServer MCP plugin. Use whenever the user mentions TIA Portal, 博途, STEP 7, WinCC, S7-1200/1500, PLC, HMI, SCL, LAD, STL, Openness, or asks to create/modify/compile/download a project. Always start by calling the `Bootstrap` tool — it returns environment status and the recommended next tool.
+description: Drive Siemens TIA Portal end-to-end through the TiaMcpServer MCP plugin. Use whenever the user mentions TIA Portal, STEP 7, WinCC, S7-1200/1500, PLC, HMI, SCL, LAD, STL, Openness, or asks to create/modify/compile/download a project. Always start by calling the `Bootstrap` tool — it returns environment status and the recommended next tool.
 ---
 
 # TIA Portal MCP — Single Skill
@@ -19,57 +19,57 @@ project, hardware, PLC, HMI, and online operations.
 4. Read-before-write loop                ← inspect, smallest change, compile, save
 ```
 
-**交付包内最短路径（仅读包内文件时）**  
-根目录 `README.md`（三步上手）→ `scripts/Validate-Bundle.ps1`（脱机校验）→ 用 `cursor-mcp.example.json` 把 `command` 指到包内 `TiaMcpServer.exe` → 执行顺序见 `docs/full-project-generation-runbook.md` 与 `templates/project-blueprints/full_plc_hmi_project.json`。
+**Shortest path in the bundle (reading bundle files only)**  
+Root `README.md` (3-step quickstart) -> `scripts/Validate-Bundle.ps1` (offline check) -> point `command` in `cursor-mcp.example.json` to your built `TiaMcpServer.exe` -> see `docs/full-project-generation-runbook.md` and `templates/project-blueprints/full_plc_hmi_project.json` for execution order.
 
 Never guess paths. Never invent SCL/LAD XML. If a tool exists for the task, use
 it; otherwise inspect with `DescribeObject`/`DescribeService` first, then call
 `InvokeObject`/`InvokeService`.
 
-## 0.1 弱模型 / 新手：你一辈子只需要这 15 个工具（其余的先忽略）
+## 0.1 Core 15 tools (start here; ignore the rest until needed)
 
 **You do NOT need most of them.** A small or
 non-expert model should pick **only** from this whitelist and ignore everything
 else unless one of these tools' output explicitly tells you to call another:
 
-| 想做的事 | 用这个，别的别碰 |
+| Goal | Use this tool only |
 |---|---|
-| 开局/看环境 | `Bootstrap` → 然后照它返回的 `recommendedNextTool` 做 |
-| 连接 TIA | `Connect`（新工程）或 `AttachToOpenProject`（已打开的工程） |
-| 看工程里有什么 | `GetProjectTree`（拿真实 `softwarePath`，如 `PLC_1`），细看用 `GetSoftwareTree` / `GetBlocks` |
-| **做一个完整项目** | `ScaffoldProject`（一次调用搞定 PLC+HMI，见 §0.5） |
-| 加一段 PLC 逻辑/变量/DB/UDT | `PlcBuildAndImport`（先 `dryRun=true`，见 §6.2/§10） |
-| 复杂 SCL（带 FOR/CASE/表达式） | `ImportPlcExternalSource` → `GenerateBlocksFromExternalSource`（§14） |
-| 编译验证 | `CompileAndDiagnosePlc`（必须 `errorCount=0`） |
-| 存盘/收尾 | `SaveProject` → `Disconnect` |
-| 环境报错/装不上 | **`Doctor`** — 一次性体检(TIA装没装/Openness组/连接状态)，每项给出修复办法；`fix=true`(默认)会自动把你加进 Openness 组(可能弹 UAC) |
+| Start / check environment | `Bootstrap` -> then follow its returned `recommendedNextTool` |
+| Connect to TIA | `Connect` (new project) or `AttachToOpenProject` (already-open project) |
+| Inspect project contents | `GetProjectTree` (get real `softwarePath`, e.g. `PLC_1`); drill down with `GetSoftwareTree` / `GetBlocks` |
+| **Create a full project** | `ScaffoldProject` (single call for PLC + HMI, see §0.5) |
+| Add PLC logic / tags / DB / UDT | `PlcBuildAndImport` (run `dryRun=true` first, see §6.2/§10) |
+| Complex SCL (FOR/CASE/expressions) | `ImportPlcExternalSource` -> `GenerateBlocksFromExternalSource` (§14) |
+| Compile verification | `CompileAndDiagnosePlc` (must reach `errorCount=0`) |
+| Save / wrap up | `SaveProject` -> `Disconnect` |
+| Environment error / setup issue | **`Doctor`** — one-shot check (TIA install / Openness group / connection status) with exact fix hints; `fix=true` (default) can add you to the Openness group (may prompt UAC) |
 
-**铁律(弱模型尤其要守):** ① 永远先 `Bootstrap`(或装不上时先 `Doctor`)，照
-`recommendedNextTool` 走。② 路径只从 `GetProjectTree` 拿，绝不自己编。③ 写操作前先
-`dryRun=true`。④ 收尾必须 `CompileAndDiagnosePlc`(0 错) + `SaveProject`。⑤ 拿不准
-参数名时，照本表/§8 的"精确参数名"抄，不要猜。HMI 美化看 §12，库复用看 §15。
+**Hard rules (follow strictly):** (1) Always start with `Bootstrap` (or `Doctor` if setup fails) and follow
+`recommendedNextTool`. (2) Get paths only from `GetProjectTree` — never invent them. (3) Always run
+`dryRun=true` before writes. (4) Finish with `CompileAndDiagnosePlc` (0 errors) + `SaveProject`. (5) When unsure
+about parameter names, copy the exact names from this table / §8 — do not guess. See §12 for HMI layout and §15 for libraries.
 
-**降门槛三件套(已内置，弱模型友好):**
-- **Lite 工具档位（默认）** — `tools/list` 默认只暴露 65 个核心工具，其余用
-  `FindTools` 查找，按返回提示直接调用或经 `CallTool` 调用。支持中英文关键词，如 `监控表`、`导出监控表`、`button event`。
-  涉及 CPU 操作或删除工程数据的指定工具(DownloadToPlc / GoOnline / SetWatchTableModifyValue / Delete*)
-  始终以本名列出，`CallTool` 拒绝转发它们。要全量：`--profile full` 或 `TIA_MCP_PROFILE=full`，
-  一键写入宿主配置：`tia config --full`。
-- **参数容错** — `softwarePath` 现在容忍多余空格/大小写，单 PLC 工程或唯一匹配时
-  传"PLC"也能自动认到 `PLC_1`；找不到时报错会**列出可用 PLC 路径**。少数易错工具
-  接受别名(`tableJson`↔`tagTableJson`、`screenJson`↔`designJson`、
-  `blockJson`↔`fcBlockJson`、`name`↔`projectName`)。即便如此，**优先传准确值**。
-- **一键自检自修** — 见上表 `Doctor`。
+**Low-barrier helpers (built in):**
+- **Lite tool profile (default)** — `tools/list` exposes 65 core tools by default; locate the rest via
+  `FindTools` and call them directly or via `CallTool`. Supports English/Spanish keywords such as `watch table`, `exportar tabla`, `button event`.
+  Tools that affect a running CPU or delete project data (DownloadToPlc / GoOnline / SetWatchTableModifyValue / Delete*)
+  are always listed under their own names and refused by `CallTool`. For the full roster: `--profile full` or `TIA_MCP_PROFILE=full`,
+  or persist it with `tia config --full`.
+- **Forgiving parameters** — `softwarePath` tolerates extra whitespace/casing; on a single-PLC project or unique match,
+  passing "PLC" resolves to `PLC_1`; errors **list available PLC paths** when not found. A few common tools
+  accept aliases (`tableJson`<->`tagTableJson`, `screenJson`<->`designJson`,
+  `blockJson`<->`fcBlockJson`, `name`<->`projectName`). Still, **prefer exact names**.
+- **One-shot self-check/repair** — see `Doctor` above.
 
 ## 0.5 Fastest path — generate a whole project in ONE call (`ScaffoldProject`)
 
-When the user asks to **create/generate a complete project** (PLC + HMI, "做一个启停/电机/控制项目"), do **not** hand-orchestrate the 20-step runbook. Call **`ScaffoldProject`** once with a single JSON `spec`; it auto-connects, creates the project, adds PLC (+optional Unified HMI) hardware, builds UDTs/DBs/tag tables, imports SCL + LAD blocks, compiles, sets up the HMI connection/screens/tags, and saves — returning a per-step report with compile error counts. This is one model turn instead of twenty, and far less error-prone.
+When the user asks to **create/generate a complete project** (PLC + HMI, e.g. start/stop, motor, or control project), do **not** hand-orchestrate the 20-step runbook. Call **`ScaffoldProject`** once with a single JSON `spec`; it auto-connects, creates the project, adds PLC (+optional Unified HMI) hardware, builds UDTs/DBs/tag tables, imports SCL + LAD blocks, compiles, sets up the HMI connection/screens/tags, and saves — returning a per-step report with compile error counts. This is one model turn instead of twenty, and far less error-prone.
 
 **Ready-made specs** (copy, then replace `__BUNDLE__` with the bundle root absolute path; all blocks/HMI are verified to compile with 0 errors):
 
 ```
-templates/project-blueprints/scaffold_spec_start_stop.json   启停控制 (PLC+HMI)
-templates/project-blueprints/scaffold_spec_motor.json        电机控制 (启停闭锁 + 速度标定 + HMI)
+templates/project-blueprints/scaffold_spec_start_stop.json   Start/stop control (PLC+HMI)
+templates/project-blueprints/scaffold_spec_motor.json        Motor control (start/stop latch + speed scaling + HMI)
 ```
 
 Minimal spec (everything else has defaults — only `projectName` is required):
@@ -83,7 +83,7 @@ Minimal spec (everything else has defaults — only `projectName` is required):
   "tagTable": [ { /* kind=tagtable json */ } ],
   "sclSourceFiles": [ "C:\\bundle\\templates\\plc\\scl-examples\\FB_BasicLatch.scl" ],
   "ladDocs": [ { "importPath": "C:\\bundle\\...\\skill\\lad-cookbook", "name": "MCPVerify_FC_LAD" } ],
-  "hmiScreens": [ { "screenName": "主画面", "width": 800, "height": 480, "designJson": { /* §6.3 schema */ } } ],
+  "hmiScreens": [ { "screenName": "MainScreen", "width": 800, "height": 480, "designJson": { /* §6.3 schema */ } } ],
   "hmiTags": [ { "tagTableName": "Default tag table", "tagName": "Tag_Run", "hmiDataType": "Bool", "address": "%DB100.DBX0.0" } ],
   "compile": true, "save": true }
 ```
@@ -173,13 +173,13 @@ message event (for spec-compliant clients). Otherwise the response is plain JSON
 calls may include it for client-side correlation. State is **not** isolated
 across sessions because TIA Portal itself is process-wide.
 
-### 调用方式怎么选（避免踩坑）
+### Choosing the transport (avoid common pitfalls)
 
-| 场景 | 推荐 |
+| Scenario | Recommended |
 |------|------|
-| **Cursor / Claude Desktop / VS Code（MCP stdio）** | `mcpServers.command` 指向包内 `TiaMcpServer.exe`，`args: []`。由客户端完成 MCP 握手，直接调 `tools/call`。 |
-| **健康检查 / 是否已启动** | `GET /mcp/health`（仅探活，不替代 MCP 协议） |
-| **HTTP 自写脚本** | 需实现 **完整** MCP JSON-RPC 会话（如 `initialize`、部分场景下 SSE / `Mcp-Session-Id`），**不要**对 `POST /mcp` 只发单条裸 `tools/call` 就期望返回，否则易长时间阻塞。 |
+| **Cursor / Claude Desktop / VS Code (MCP stdio)** | Point `mcpServers.command` to `TiaMcpServer.exe` with `args: []`. The client completes the MCP handshake and calls `tools/call` directly. |
+| **Health check / liveness probe** | `GET /mcp/health` (probe only; does not replace the MCP protocol) |
+| **Custom HTTP scripts** | Must implement the **full** MCP JSON-RPC session (e.g. `initialize`, SSE / `Mcp-Session-Id` where required). **Do not** send a bare single `tools/call` to `POST /mcp` expecting a response, or it may block indefinitely. |
 
 ## 3. Read-before-write workflow (the only one that matters)
 
@@ -208,7 +208,7 @@ These have NO Openness API — do not try to invent reflection workarounds:
 Force/Watch table tools edit the project-side definition; values become
 effective only after the project is online and the table trigger fires.
 
-Full list (this bundle): `手册/openness-limitations.md` (bundle root: same folder as `README.md`).
+Full list (this bundle): `manual/openness-limitations.md` (bundle root: same folder as `README.md`).
 
 ## 5. Encoding & PowerShell traps (script drivers only)
 
@@ -235,7 +235,7 @@ Full list (this bundle): `手册/openness-limitations.md` (bundle root: same fol
 
 - Reading stdio responses: cache the pending `ReadLineAsync` task between
   iterations. Calling `ReadLineAsync` twice on the same stream before the
-  first one completes throws `"流正在由其上的前一操作使用"`.
+  first one completes throws `"The stream is currently in use by a previous operation on the stream"`.
 
   ```powershell
   if ($null -eq $script:pending) { $script:pending = $proc.StandardOutput.ReadLineAsync() }
@@ -252,16 +252,16 @@ Full list (this bundle): `手册/openness-limitations.md` (bundle root: same fol
 
 ## 6. Bundle-only docs + copy-paste JSON for `PlcBuildAndImport` / Unified HMI
 
-Paths below are relative to the **delivery bundle root** (the folder that contains `README.md`, `手册/`, and `tools/`).
+Paths below are relative to the **delivery bundle root** (the folder that contains `README.md`, `manual/`, and `tools/`).
 
 ### 6.1 Authoritative files shipped in this bundle
 
 | Need | Path |
 |---|---|
-| Setup + MCP wiring | `手册/quickstart.md` |
-| What Openness cannot do | `手册/openness-limitations.md` |
-| Error model | `手册/error-model.md` |
-| NL → tool sequences (16 scenarios) | `手册/TIA_NL_INTENT_RECIPES.md` |
+| Setup + MCP wiring | `manual/quickstart.md` |
+| What Openness cannot do | `manual/openness-limitations.md` |
+| Error model | `manual/error-model.md` |
+| NL -> tool sequences (16 scenarios) | `manual/TIA_NL_INTENT_RECIPES.md` |
 | Static tool roster | `manifest/tools-list.json` |
 | Tool capability matrix | `docs/tool-capability-matrix.md` |
 | Full PLC+HMI project blueprint | `templates/project-blueprints/full_plc_hmi_project.json` |
@@ -364,7 +364,7 @@ Bootstrap → Connect → CreateProject(<dir>, <name>_<timestamp>)
 
 ### Build a *complete* example project (not a 2-tag toy)
 
-When the user asks for a "demo / 示例 / example project", the minimal recipe above
+When the user asks for a "demo / sample / example project", the minimal recipe above
 produces something that looks empty. A good example **must** include, at minimum:
 
 - **PLC:** ≥1 UDT (e.g. `UDT_Motor`), a global DB instanced from it, a tag table
@@ -418,7 +418,7 @@ Bootstrap → AttachToOpenProject → GoOnline
 ```
 
 For more scenarios (alarms, OPC UA, multi-language text, Unified HMI pages)
-see `手册/TIA_NL_INTENT_RECIPES.md` (bundle root).
+see `manual/TIA_NL_INTENT_RECIPES.md` (bundle root).
 
 ## 8. Frequently used tools — exact parameter names
 
@@ -467,18 +467,18 @@ GetOnlineState / CheckDownloadReadiness       ← read-only diagnostics
 Disconnect
 ```
 
-### Real-write on a Chinese-named device (verified 2026-05-11 against `示例PLC`)
+### Real-write on a non-ASCII-named device (verified 2026-05-11 against `SamplePLC`)
 
 ```
 Connect
 GetProject                                     → "Demo_Project_V21"
 AttachToOpenProject(projectName="Demo_Project_V21")
-GetProjectTree                                → discover "PlcSoftware: 示例PLC"
-PlcBuildAndImport(softwarePath="示例PLC", kind="tagtable", json=…, dryRun=false) → 10s, ok
-PlcBuildAndImport(softwarePath="示例PLC", kind="globaldb", json=…, dryRun=false) → 5s, ok
-PlcBuildAndImport(softwarePath="示例PLC", kind="fc",       json=…, dryRun=false) → 5s, ok
-GetBlocks(softwarePath="示例PLC", namePattern="MCPVerify_*") → confirms imported blocks
-CompileSoftware(softwarePath="示例PLC")        → 18s, errorCount=0 (warnings ok)
+GetProjectTree                                → discover "PlcSoftware: SamplePLC"
+PlcBuildAndImport(softwarePath="SamplePLC", kind="tagtable", json=…, dryRun=false) → 10s, ok
+PlcBuildAndImport(softwarePath="SamplePLC", kind="globaldb", json=…, dryRun=false) → 5s, ok
+PlcBuildAndImport(softwarePath="SamplePLC", kind="fc",       json=…, dryRun=false) → 5s, ok
+GetBlocks(softwarePath="SamplePLC", namePattern="MCPVerify_*") → confirms imported blocks
+CompileSoftware(softwarePath="SamplePLC")        → 18s, errorCount=0 (warnings ok)
 CheckDownloadReadiness / GetOnlineState        → ready=true / state=Offline
 SaveProject → Disconnect
 ```
@@ -512,7 +512,7 @@ $resp = Send-Request 'tools/call' @{ name='PlcBuildAndImport'; arguments=@{
 |---|---|---|
 | Any contact / coil / SR / compare / Move / math ladder | **S7DCL text** (`.s7dcl` + `.s7res`), import via `ImportBlocksFromDocuments` (documents path) | Concise, LLM-writable, round-trips, no UId/wire bookkeeping. The only practical way to author general ladder. |
 | A network that is purely *call one FC with parameters* | `ComposePlcLadFcBlockXml` / `BuildFlgNetCallXml` tool | The single supported XML builder — it **only** does FC-call networks |
-| General ladder as hand-written FlgNet XML | **avoid** | Brittle (decimal-vs-hex `UId`, manual wire graph, entity escaping). This is the usual cause of "梯形图报错". |
+| General ladder as hand-written FlgNet XML | **avoid** | Brittle (decimal-vs-hex `UId`, manual wire graph, entity escaping). This is the usual cause of ladder import errors. |
 
 There is **no MCP tool that builds contact/coil/compare FlgNet XML** (`LadNetworkBuilder` is not wired up). So for normal ladder, **write `.s7dcl`** — do not hand-roll FlgNet XML.
 
@@ -524,10 +524,10 @@ Author two paired files, **both UTF-8 *with* BOM**:
 
 Verified references — copy these, change names + logic:
 ```
-skill/lad-cookbook/MCPVerify_FC_LAD.s7dcl    + .s7res  (FC: 串联/并联/SR/比较/Move/Add)
-skill/lad-cookbook/MCPVerify_FB_LAD_v3.s7dcl + .s7res  (FB: 定时器放 Static)
-skill/lad-cookbook/MCPVerify_Mixed_LADSCL.s7dcl + .s7res  (FB: LAD+SCL 混编 — 互锁/比较+定时/SCL算术/边沿,
-                                                          全部 import-verified 形式; 2026-06-11 编译0错)
+skill/lad-cookbook/MCPVerify_FC_LAD.s7dcl    + .s7res  (FC: series/parallel/SR/compare/Move/Add)
+skill/lad-cookbook/MCPVerify_FB_LAD_v3.s7dcl + .s7res  (FB: timer in Static)
+skill/lad-cookbook/MCPVerify_Mixed_LADSCL.s7dcl + .s7res  (FB: mixed LAD+SCL — interlock/compare+timer/SCL arithmetic/edge,
+                                                          all import-verified forms; 2026-06-11 compiled with 0 errors)
 ```
 
 Grammar (distilled from the verified sample):
@@ -574,7 +574,7 @@ Element vocabulary: `Contact`/`Coil`/`S_Coil`/`R_Coil`, parallel branches joined
 `wire#wN` label, `GT_Contact`/`LT_Contact`/… + `{ S7_Templates := "SrcType := Int" }`,
 `Move( in:=, out1=> )`, `Add`/`Sub`/`Mul`/`Div( in1:=, in2:=, out=> )`. `.s7res` `id:`
 values must match every `MLC_*` referenced in `.s7dcl`. For instructions not shown here
-(常闭/negated contact, edges, timers, `Calc`…), **export a real block that uses them with
+(NC/negated contact, edges, timers, `Calc`…), **export a real block that uses them with
 `ExportBlocksAsDocuments` and copy the exact `.s7dcl` syntax** — BUT beware: **the export form of
 several instructions does NOT re-import** (export grammar ≠ import grammar). Verified 2026-06-11:
 `Gt`/`Lt`/`Ne`/`Eq{ SrcType }( IN1, IN2 )`, `PBox(...)`, and `Move{ Card:=1; DisableENO:=TRUE }( IN, OUT1 )`
@@ -586,7 +586,7 @@ The **import-verified** forms are below.
 
 | Need | S7DCL **import** form (author this) | Export form (do NOT author) |
 |---|---|---|
-| 常开 / 常闭 contact | `Contact( #x )` / `I_Contact( #x )` | — |
+| NO / NC contact | `Contact( #x )` / `I_Contact( #x )` | — |
 | Negate power flow | `Not()` | — |
 | Coil / Set / Reset | `Coil( … )` / `S_Coil( … )` / `R_Coil( … )` | — |
 | Compare | `GT_Contact`/`LT_Contact`/`EQ_Contact`/`NE_Contact``{ SrcType := DInt }( in1 := …, in2 := … )` | `Gt`/`Lt`/`Eq`/`Ne{ … }( IN1, IN2 )` ✗ |
@@ -603,7 +603,7 @@ The **import-verified** forms are below.
 that point) + join *in* (`… END_RUNG wire#wN` = OR back into junction wN).
 
 **Titles must be `MLC_*` refs (in `.s7res`) or omitted** — inline literal titles
-(`S7_NetworkTitle := "中文"`) **fail on import**; strip or convert to `MLC_*`.
+(`S7_NetworkTitle := "Title"`) **fail on import**; strip or convert to `MLC_*`.
 
 **Mixed LAD+SCL (verified V21):** a block with `S7_PreferredLanguage := "LAD"` can interleave
 `{ S7_Language := "SCL" } NETWORK <scl statements> END_NETWORK` with LAD networks. A pure-SCL block
@@ -659,31 +659,31 @@ It exercises:
 Verified `Part Name` registry (more exist; these are the ones live-tested):
 
 ```
-Contact          常开触点 (add <Negated Name="operand"/> for 常闭)
-Coil / SCoil / RCoil   线圈 / 置位 / 复位
-O                并联 OR-box (TemplateValue Name="Card" = inputs count)
-PBox / NBox      上升沿 / 下降沿
-Gt / Lt / Eq / Ne / Ge / Le   比较 (TemplateValue SrcType=Int|DInt|Real|Word|...)
-Add / Sub / Mul / Div         算术 (SrcType + Card templates)
-Move             传送 (Card=1 normally)
-TON / TOF / TP   IEC 定时器 (require <Instance Scope="LocalVariable|GlobalVariable" UId="…"><Component Name="..."/></Instance>; only inside FB or with explicit IDB)
-Calc             表达式块 (<Equation>...</Equation> + Card + SrcType)
-Serialize / Deserialize / SCATTER / GATHER   字节级转换
+Contact          NO contact (add <Negated Name="operand"/> for NC)
+Coil / SCoil / RCoil   coil / set / reset
+O                parallel OR-box (TemplateValue Name="Card" = inputs count)
+PBox / NBox      rising edge / falling edge
+Gt / Lt / Eq / Ne / Ge / Le   compare (TemplateValue SrcType=Int|DInt|Real|Word|...)
+Add / Sub / Mul / Div         arithmetic (SrcType + Card templates)
+Move             move (Card=1 normally)
+TON / TOF / TP   IEC timers (require <Instance Scope="LocalVariable|GlobalVariable" UId="…"><Component Name="..."/></Instance>; only inside FB or with explicit IDB)
+Calc             expression box (<Equation>...</Equation> + Card + SrcType)
+Serialize / Deserialize / SCATTER / GATHER   byte-level conversion
 ```
 
 Connection reference (`Wires` rules):
 
 ```
 <Wire UId="…">
-  <Powerrail/>                左端母线（能流入口）
-  <NameCon UId="P" Name="…"/> 接到 Part P 的命名引脚
-  <NameCon UId="P2" Name="…"/> 多个 NameCon = 并联同时驱动多个 Part
+  <Powerrail/>                left power rail (power-flow entry)
+  <NameCon UId="P" Name="…"/> connects to named pin on Part P
+  <NameCon UId="P2" Name="…"/> multiple NameCons = parallel branch driving multiple Parts
 </Wire>
 
 <Wire><IdentCon UId="V"/><NameCon UId="P" Name="operand"/></Wire>
-                                     变量/字面量 V 接到 P 的 operand/in/...
+                                     variable/literal V connected to P's operand/in/...
 <Wire><NameCon UId="P1" Name="out"/><NameCon UId="P2" Name="in"/></Wire>
-                                     P1.out 串联到 P2.in
+                                     P1.out wired in series to P2.in
 ```
 
 ### LAD pitfalls (these all bit me — read once, save hours)
@@ -691,10 +691,10 @@ Connection reference (`Wires` rules):
 1. **`UId` inside `<FlgNet>` MUST be decimal `xs:int`**, NOT hex. Block-level
    `ID` attributes ARE hex strings (`"A"`, `"B"`, `"10"`, `"1A"`...) and they
    live in a separate namespace. Mixing them gives the cryptic Simatic ML
-   error: `UId 属性无效 - 类型 …XMLSchema:int 的值 "2A" 无效`.
+   error: `Invalid UId attribute - value "2A" is invalid for type ...XMLSchema:int`.
 2. **Strip every `<!-- -->` XML comment** before import — Openness rejects them.
 3. **Escape `&` `<` `>`** in any `<Text>`/comment — TIA reports
-   `分析 EntityName 时出错。 第 N`.
+   `Error parsing EntityName. Line N`.
 4. The `ProgrammingLanguage` element appears **twice**: once at block level
    (`<SW.Blocks.FC>/AttributeList/ProgrammingLanguage>LAD`) and once per
    `CompileUnit` (`AttributeList/ProgrammingLanguage>LAD`). Mixing SCL and LAD
@@ -746,7 +746,7 @@ DSL. Verified ops: `assignment`, `if`, `else`, `endif`, `line`, `token`,
   name** only — NOT expressions like `Mode = 1`, `Setpoint - Actual`,
   `Disable OR FaultLatch`, `ABS(x)`, or the literals `TRUE`/`FALSE`.
   **The builder now hard-errors at build/`dryRun`** on such input (e.g.
-  `SCL 局部符号非法："RawMax <> RawMin"`) instead of silently emitting a
+  `Invalid SCL local symbol: "RawMax <> RawMin"`) instead of silently emitting a
   variable named after the whole expression — which used to slip through
   `dryRun` and only blow up at TIA compile as `Tag #"…" not defined`.
 - For multi-variable conditions, fall back to `op:"line"` (free-form token
@@ -760,7 +760,7 @@ DSL. Verified ops: `assignment`, `if`, `else`, `endif`, `line`, `token`,
 - `String`/`WString` outputs may compile-error in some safety standard groups;
   test with `dryRun=true` first.
 
-## 11. LAD v2 — extended instructions (verified 2026-05-11 against `示例PLC`, errorCount=0)
+## 11. LAD v2 — extended instructions (verified 2026-05-11 against `SamplePLC`, errorCount=0)
 
 A second cookbook FC adds 10 more instructions on top of §9. Imports cleanly
 and compiles with errorCount=0 on Safety PLC standard side:
@@ -791,12 +791,12 @@ the FC encodes the v2 instruction sweep (8 networks).
 
 ### LAD v3 — timers **must not** live in FC `Temp` on F-CPU; use FB `Static` or DB
 
-**Rule (F-CPU / 安全 PLC):** `TON` / `TOF` / `TP` **IEC timer instances** must
+**Rule (F-CPU / Safety PLC):** `TON` / `TOF` / `TP` **IEC timer instances** must
 **not** be declared in an **FC** `Temp` section (not allowed → compile errors).
 Valid options: **(1)** `TON_TIME` in **`FB` → `Static`** (with `SetPoint` on the
 static member when the export shows it — see `Speed_Ctrl.xml`), **(2)** timer
 in a **global DB** and `Instance Scope="GlobalVariable"` in LAD (see
-`07-操作选择.xml`), **(3)** author in TIA and `ExportBlock`.
+`07-ModeSelect.xml`), **(3)** author in TIA and `ExportBlock`.
 
 **Repo layout:**
 
@@ -810,7 +810,7 @@ Stage both XML files to a temp folder, import **FC then FB** with
 `CompileSoftware` until `errorCount=0`.
 
 **`PBox` wiring:** same operand for contact and `bit` needs **two** `Access`
-entries with **different** `UId`s (two `IdentCon`s) — see `07-操作选择.xml` in a
+entries with **different** `UId`s (two `IdentCon`s) — see `07-ModeSelect.xml` in a
 full repo export if you have one; otherwise follow the `MCPVerify_FB_LAD_v3`
 export in `lad-cookbook`.
 
@@ -858,7 +858,7 @@ All keys are **lowercase**. Colors are TIA ARGB hex `0xAARRGGBB` strings.
       "type": "Rectangle" | "Text" | "Button" | "IOField" | "<full CLR type>",
       "name": "TitleBar",                    // unique on this screen
       "left": 0, "top": 0, "width": 1024, "height": 72,
-      "text": "可选文本，自动包成 zh-CN MultilingualText",
+      "text": "Optional text, auto-wrapped into MultilingualText",
       "textProperty": "Text",                // optional, default "Text"
       "properties": {                         // forwarded to reflection setter
         "BackColor": "0xFF0F172A",
@@ -882,7 +882,7 @@ write failures, e.g. unknown property name).
 A 1024×768 starting point that looks finished — dark title bar, two status cards,
 Start/Stop buttons, a speed `IOField`, and a run-state lamp. Uses **only** the
 verified keys above; adjust text/positions, then bind buttons (`EnsureUnifiedHmiButtonAction`)
-and the IOField/lamp tags. This is the "rich + 美化" target; do not stop short of it.
+and the IOField/lamp tags. This is the "rich + styled" target; do not stop short of it.
 
 ```jsonc
 {
@@ -891,13 +891,13 @@ and the IOField/lamp tags. This is the "rich + 美化" target; do not stop short
     { "type": "Rectangle", "name": "TitleBar", "left": 0, "top": 0, "width": 1024, "height": 72,
       "properties": { "BackColor": "0xFF0F172A" } },
     { "type": "Text", "name": "TitleText", "left": 24, "top": 20, "width": 600, "height": 36,
-      "text": "电机控制 · Motor Control", "font": { "Size": 22 },
+      "text": "Motor Control", "font": { "Size": 22 },
       "properties": { "ForeColor": "0xFFF8FAFC", "BackColor": "0x000F172A" } },
 
     { "type": "Rectangle", "name": "CardRun", "left": 32, "top": 110, "width": 300, "height": 150,
       "properties": { "BackColor": "0xFFFFFFFF", "BorderColor": "0xFFCBD5E1", "BorderWidth": 1 } },
     { "type": "Text", "name": "CardRunLabel", "left": 52, "top": 126, "width": 260, "height": 28,
-      "text": "运行状态", "font": { "Size": 16 }, "properties": { "ForeColor": "0xFF334155", "BackColor": "0x00FFFFFF" } },
+      "text": "Run Status", "font": { "Size": 16 }, "properties": { "ForeColor": "0xFF334155", "BackColor": "0x00FFFFFF" } },
     { "type": "Rectangle", "name": "RunLamp", "left": 52, "top": 170, "width": 40, "height": 40,
       "properties": { "BackColor": "0xFF22C55E", "BorderColor": "0xFF15803D", "BorderWidth": 2 } },
     { "type": "Text", "name": "RunLampText", "left": 104, "top": 176, "width": 200, "height": 28,
@@ -906,15 +906,15 @@ and the IOField/lamp tags. This is the "rich + 美化" target; do not stop short
     { "type": "Rectangle", "name": "CardSpeed", "left": 364, "top": 110, "width": 300, "height": 150,
       "properties": { "BackColor": "0xFFFFFFFF", "BorderColor": "0xFFCBD5E1", "BorderWidth": 1 } },
     { "type": "Text", "name": "CardSpeedLabel", "left": 384, "top": 126, "width": 260, "height": 28,
-      "text": "转速 (rpm)", "font": { "Size": 16 }, "properties": { "ForeColor": "0xFF334155", "BackColor": "0x00FFFFFF" } },
+      "text": "Speed (rpm)", "font": { "Size": 16 }, "properties": { "ForeColor": "0xFF334155", "BackColor": "0x00FFFFFF" } },
     { "type": "IOField", "name": "SpeedIO", "left": 384, "top": 168, "width": 180, "height": 44,
       "properties": { "BackColor": "0xFFF8FAFC", "BorderColor": "0xFFCBD5E1", "BorderWidth": 1 }, "font": { "Size": 20 } },
 
     { "type": "Button", "name": "StartBtn", "left": 720, "top": 120, "width": 260, "height": 64,
-      "text": "启动 START", "font": { "Size": 20 },
+      "text": "START", "font": { "Size": 20 },
       "properties": { "BackColor": "0xFF16A34A", "ForeColor": "0xFFFFFFFF", "BorderColor": "0xFF15803D", "BorderWidth": 1 } },
     { "type": "Button", "name": "StopBtn", "left": 720, "top": 200, "width": 260, "height": 64,
-      "text": "停止 STOP", "font": { "Size": 20 },
+      "text": "STOP", "font": { "Size": 20 },
       "properties": { "BackColor": "0xFFDC2626", "ForeColor": "0xFFFFFFFF", "BorderColor": "0xFFB91C1C", "BorderWidth": 1 } }
   ]
 }
@@ -931,7 +931,7 @@ None, Activated, Deactivated, Tapped, KeyDown, KeyUp, Down, Up, ContextTapped
 ```
 
 `Down` = press, `Up` = release. **`Pressed` / `Released` / `Press` / `Release` /
-`Click` are NOT valid** in V21 and produce `System.ArgumentException: 未找到请求的值`
+`Click` are NOT valid** in V21 and produce `System.ArgumentException: Requested value was not found`
 deep inside `SetUnifiedHmiButtonEventScriptCode`.
 
 ### `EnsureUnifiedHmiButtonAction` `actionKind` values
@@ -954,10 +954,10 @@ handler, then runs SyntaxCheck.
    the verified runtime address such as `%DB200.DBX0.0`. The HMI interface DB is standard
    access (`MemoryLayout=Standard`, `DB200`), so absolute HMI addresses connect to real
    PLC memory even when Unified symbolic readback is empty on a local TIA build.
-3. `EnsureStartStopUnifiedHmi` — 会先调用 `EnsureUnifiedHmiConnection`，再用与
-   `EnsureUnifiedHmiTag` **相同** 的规则写 **符号互连**（清掉错误的 `%DB1…` 绝对地址），
-   可选参数：`plcName`、`connectionName`（默认 `HMI_Connection_1`）。HMI 标签表名
-   默认 `默认变量表`，PLC 符号需与 `StartPB`/`StopPB`/`EStop`/`RunOut` 一致。
+3. `EnsureStartStopUnifiedHmi` — calls `EnsureUnifiedHmiConnection` first, then applies the
+   **same** symbolic binding rules as `EnsureUnifiedHmiTag` (clearing invalid `%DB1...` absolute addresses).
+   Optional params: `plcName`, `connectionName` (default `HMI_Connection_1`). Default HMI tag table name is
+   `Default tag table`; PLC symbols must match `StartPB`/`StopPB`/`EStop`/`RunOut`.
 4. **Full visuals vs. “chat minimal JSON”** — `ApplyUnifiedHmiScreenDesignJson` only draws
    what you pass in `designJson`. The **curated multi-page layouts** live under
    `templates/hmi/unified_*.json` (shadows, cards, IO fields, footers). For production-like
@@ -982,8 +982,8 @@ matches **§12** in this file; exercise it on your own Unified RT project.
 `DownloadToPlc(softwarePath=…)` used to fail on V21 with:
 
 ```
-类型 "Siemens.Engineering.Connection.ConnectionConfiguration" 的对象
-无法转换为类型 "Siemens.Engineering.Connection.IConfiguration"
+Object of type "Siemens.Engineering.Connection.ConnectionConfiguration"
+cannot be cast to type "Siemens.Engineering.Connection.IConfiguration"
 ```
 
 Root cause + fix in `Portal.cs::DownloadToPlc` (each step verified against the V21 PublicAPI):
@@ -1045,7 +1045,7 @@ that is **not** evidence that the import pipeline is wrong.
   `ImportBlock`**; hand-writing `<StructuredText v4>` token XML is possible but
   extremely verbose.
 
-## 15. Reusable libraries, master copies & types (泛用性 — reuse across projects)
+## 15. Reusable libraries, master copies & types (reuse across projects)
 
 Don't re-author the same UDT/FB/screen for every project. The roster already
 exposes a reuse path; document and use it instead of regenerating.
@@ -1106,7 +1106,7 @@ as `MLC_*` IDs in the paired `.s7res` (`zh-CN:` + `en-US:`); HMI texts are
 or the SD import can fail (§9a boundary note). Round-trip alarm/text exports
 through these tools rather than hand-editing project XML.
 
-## 18. Capability boundary vs competitors (对标 — read before promising)
+## 18. Capability boundary vs competitors (comparison — read before promising)
 
 Honest scope so you don't over-promise. Quote this when a user asks "can it do X".
 
@@ -1118,9 +1118,9 @@ Honest scope so you don't over-promise. Quote this when a user asks "can it do X
 | Unified HMI design JSON + bindings | ✅ (§12) | ✅ | ✅ (JSON screens) |
 | OPC UA read (live values, monitoring) | ✅ read-only (`ReadPlcLiveValuesOpcUa`) | ✅ | ✅ browser+subscribe+trend |
 | Download to CPU | ✅ fixed, verified on real CPU (§13) | ✅ | ✅ |
-| **Safety F-block author / compile / signature** | ✕ **不做(主动放弃)** | ✅ full | ✅ full |
-| **PLCSIM simulation / unit testing** | ✕ **不做(主动放弃)** | ✅ simulate | ✅ PLCSIM Advanced tests |
-| Native Git / VCI | ✕ 不做(用文本导出替代 §16) | ✅ Git+CI | ✅ full Git UI |
+| **Safety F-block author / compile / signature** | x **Not supported (out of scope)** | ✅ full | ✅ full |
+| **PLCSIM simulation / unit testing** | x **Not supported (out of scope)** | ✅ simulate | ✅ PLCSIM Advanced tests |
+| Native Git / VCI | x Not supported (use text export §16) | ✅ Git+CI | ✅ full Git UI |
 | Block protection / encrypted vault | ❌ | partial | ✅ AES vault |
 | UMAC user/rights, SiVArc auto-screens | ❌ | ✅ | partial |
 

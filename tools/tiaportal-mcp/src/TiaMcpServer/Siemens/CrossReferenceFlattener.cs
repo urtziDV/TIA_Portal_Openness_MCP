@@ -196,18 +196,23 @@ namespace TiaMcpServer.Siemens
 
         /// <summary>
         /// A node that carries TIA's "cross-reference information is out of date / re-create it" message as its
-        /// Name (issue #60, observed on V21: Chinese UI text, empty Path, empty References and Children, no
-        /// exception). Both conditions are required: an empty Path alone happens on ordinary nodes, and the
-        /// message keywords alone could in theory be part of a (very odd) object name. The keyword lists cover
-        /// the Chinese, English and German UI texts; anything else falls through to the normal walk.
+        /// Name (issue #60: empty Path, empty References and Children, no exception). Both conditions are required:
+        /// an empty Path alone happens on ordinary nodes, and the message keywords alone could in theory appear in
+        /// an unusual object name. The keyword lists cover English, Spanish and German UI texts; anything else
+        /// falls through to the normal walk.
         /// </summary>
         internal static bool IsDiagnosticNode(string? name, string? path)
         {
             if (string.IsNullOrWhiteSpace(name) || !string.IsNullOrWhiteSpace(path)) return false;
             var n = name!;
-            if (n.IndexOf("交叉引用", StringComparison.Ordinal) >= 0
-                && (n.IndexOf("重新创建", StringComparison.Ordinal) >= 0 || n.IndexOf("意外", StringComparison.Ordinal) >= 0))
-                return true;
+        if (n.IndexOf("referencias cruzadas", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("referencia cruzada", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (n.IndexOf("volver a crear", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("recrear", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("inesperado", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
             if ((n.IndexOf("cross-reference", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("cross reference", StringComparison.OrdinalIgnoreCase) >= 0)
                 && (n.IndexOf("recreate", StringComparison.OrdinalIgnoreCase) >= 0
                     || n.IndexOf("re-create", StringComparison.OrdinalIgnoreCase) >= 0

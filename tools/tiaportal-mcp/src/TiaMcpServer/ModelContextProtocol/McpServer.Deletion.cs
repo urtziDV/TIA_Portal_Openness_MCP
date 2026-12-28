@@ -10,17 +10,17 @@ using TiaMcpServer.Siemens;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Partial: 删除族 —— 程序块（含全局 DB / 背景 DB / FB / FC / OB）、PLC 变量表、用户数据类型。
-    /// 三个工具一个规格：dryRun 默认 true、路径必须精确、预览要把代价说清楚、
-    /// 实删之后必须读回确认对象真的不在了。
+    /// Partial: delete family — program blocks (Global DB / Instance DB / FB / FC / OB), PLC tag tables, user-defined data types.
+    /// Shared spec across all three tools: dryRun defaults to true, exact path required, preview clearly states the cost,
+    /// and real deletion must verify absence via readback.
     ///
-    /// 关于「成功」的口径（这一族最容易骗人的地方）：
-    /// 本线的 ResponseMessage 只有 Message/Meta，没有三态 Outcome，所以「删成功」和
-    /// 「删是删了，但关键判据没拿到」只能靠 Message + Warnings 区分。规矩定死：
-    ///   · Portal 抛异常 → 这里转成 McpException，**绝不**吞成一条空 Message 报成功；
-    ///   · 删完回读没确认对象消失 → Ok=false + 消息里明写「未验证」，不算成功；
-    ///   · dryRun 预览里交叉引用取不到 → Ok 仍为 true（预览本身是做成了的），
-    ///     但消息与 Warnings 必须写明「查不到 ≠ 没人用」，免得被读成「确认可以删」。
+    /// Regarding "success" semantics (the easiest place for this family to mislead):
+    /// ResponseMessage carries only Message/Meta (no three-state Outcome), so "deleted" vs
+    /// "delete called, but key evidence missing" is distinguished only by Message + Warnings. Hard rules:
+    ///   - Portal throws -> convert to McpException; **never** swallow into an empty Message reporting success;
+    ///   - Post-delete readback did not confirm absence -> Ok=false + "UNVERIFIED" in Message; not a success;
+    ///   - Cross-references unavailable during dryRun preview -> Ok remains true (the preview itself succeeded),
+    ///     but Message and Warnings must state "unavailable != unused" so it is not misread as "safe to delete".
     /// </summary>
     public static partial class McpServer
     {
@@ -47,34 +47,34 @@ namespace TiaMcpServer.ModelContextProtocol
                 bool crossRefOk = data["crossReferenceAvailable"]?.GetValue<bool>() ?? false;
                 int? pinned = data["pinnedBlockNumber"]?.GetValue<int>();
 
-                // 🔴 显式块号是**在删除这一刻**丢的，事后再提醒已经晚了：
-                // 把 FB 钉成 103（AutoNumber=false）→ 删掉 → 从同一份外部源重建 →
-                // 新块拿到自动分配的号，103 一去不返，依赖它的实例 DB 关联随之断裂，全程无报错。
-                // 「不删、直接对已有块重新生成」是安全的，编号原样保留 —— 所以这里要说的不是
-                // 「别删」，而是「删了就拿不回来，想保号就别删」。
+                // Explicit block numbers are lost **at the moment of deletion**; warning afterwards is too late:
+                // pin FB to 103 (AutoNumber=false) -> delete -> recreate from the same external source ->
+                // new block gets an auto-assigned number, 103 is gone, instance DB links break silently.
+                // Regenerating over the existing block without deleting preserves the number — so say
+                // "deleting loses the number; regenerate in place if you want to keep it."
                 string? pinnedWarning = pinned == null ? null
-                    : $"该块钉着显式块号 {pinned}（AutoNumber=false）。"
-                      + (dryRun ? "一旦真的删除，这个号就没了 —— " : "这个号已经随块一起没了 —— ")
-                      + "从外部源重建时新块会拿到自动分配的号，依赖原块号的实例 DB 关联会断，且不会有任何报错。"
-                      + "若只是想更新块内容，请不要删，直接对已有块 GenerateBlocksFromExternalSource，编号会保留。"
-                      + $"确实要删并重建的话，重建后用 InvokeObject 把号改回去：SetAttribute(\"AutoNumber\", false) 然后 SetAttribute(\"Number\", {pinned})。";
+                    : $"This block has a pinned explicit number {pinned} (AutoNumber=false). "
+                      + (dryRun ? "Deleting it permanently loses this number — " : "This number was lost with the block — ")
+                      + "recreating from external source assigns an automatic number, silently breaking instance DBs bound to the original number. "
+                      + "To update content while keeping the number, do not delete; call GenerateBlocksFromExternalSource directly on the existing block. "
+                      + $"If you must delete and recreate, restore the number afterward with InvokeObject: SetAttribute(\"AutoNumber\", false) then SetAttribute(\"Number\", {pinned}).";
 
                 return BuildDeletionReport(
                     data, dryRun, crossRefOk,
-                    objectLabel: $"程序块 '{data["resolvedBlockPath"]}'",
-                    dryRunTail: "确认无误后用 dryRun=false 实际删除。",
+                    objectLabel: $"block '{data["resolvedBlockPath"]}'",
+                    dryRunTail: "Re-run with dryRun=false to delete.",
                     extraWarning: pinnedWarning,
                     nextActions: dryRun
                         ? new JsonArray
                         {
-                            "ExportAsDocuments —— 删之前先把这个块导出备份",
-                            "GetCrossReferences —— 逐个看还有谁在调用它",
-                            "确认后再 DeletePlcBlock(dryRun=false)"
+                            "ExportAsDocuments — export a backup of this block before deleting",
+                            "GetCrossReferences — check every caller still referencing it",
+                            "Once confirmed, run DeletePlcBlock(dryRun=false)"
                         }
                         : new JsonArray
                         {
-                            "CompileSoftware —— 看调用方有没有变成悬空引用",
-                            "SaveProject —— 确认无误后再存盘"
+                            "CompileSoftware — check for dangling caller references",
+                            "SaveProject — save only after confirming everything is clean"
                         });
             }
             catch (PortalException pex)
@@ -113,21 +113,21 @@ namespace TiaMcpServer.ModelContextProtocol
 
                 var report = BuildDeletionReport(
                     data, dryRun, crossRefOk,
-                    objectLabel: $"变量表 '{data["resolvedTagTablePath"]}'（{tagCount} 个变量）",
-                    dryRunTail: "确认无误后用 dryRun=false 实际删除。",
+                    objectLabel: $"tag table '{data["resolvedTagTablePath"]}' ({tagCount} tag(s))",
+                    dryRunTail: "Re-run with dryRun=false to delete.",
                     extraWarning: null,
                     nextActions: dryRun
                         ? new JsonArray
                         {
-                            "ExportPlcTagTable —— 删之前先把这张表导出备份",
-                            "逐个 GetCrossReferences 相关块 —— 表级交叉引用未必可用，块级可用",
-                            "确认后再 DeletePlcTagTable(dryRun=false)"
+                            "ExportPlcTagTable — export a backup of this table before deleting",
+                            "GetCrossReferences on related blocks — table-level cross-references may be unavailable, block-level works",
+                            "Once confirmed, run DeletePlcTagTable(dryRun=false)"
                         }
                         : new JsonArray
                         {
-                            "CompileSoftware —— 看 PLC 侧有没有断链",
-                            "⚠️ HMI 侧的符号绑定编译查不出来，请单独核对画面变量",
-                            "SaveProject —— 确认无误后再存盘"
+                            "CompileSoftware — check for broken PLC-side links",
+                            "⚠️ PLC compile does not catch HMI symbolic bindings; check screen tags separately",
+                            "SaveProject — save only after confirming everything is clean"
                         });
 
                 report.Meta!["tagCount"] = tagCount;
@@ -166,19 +166,19 @@ namespace TiaMcpServer.ModelContextProtocol
                 return BuildDeletionReport(
                     data, dryRun, crossRefOk,
                     objectLabel: $"UDT '{typePath}'",
-                    dryRunTail: "确认无误后用 dryRun=false 实际删除。",
+                    dryRunTail: "Re-run with dryRun=false to delete.",
                     extraWarning: null,
                     nextActions: dryRun
                         ? new JsonArray
                         {
-                            "ExportType —— 删之前先把这个 UDT 导出备份",
-                            "GetCrossReferences —— 看还有哪些 DB / 块用它做数据类型",
-                            "确认后再 DeletePlcType(dryRun=false)"
+                            "ExportType — export a backup of this UDT before deleting",
+                            "GetCrossReferences — check which DBs/blocks use it as a data type",
+                            "Once confirmed, run DeletePlcType(dryRun=false)"
                         }
                         : new JsonArray
                         {
-                            "CompileSoftware —— 失去类型定义的 DB / 块会在这里暴露",
-                            "SaveProject —— 确认无误后再存盘"
+                            "CompileSoftware — DBs/blocks missing this type will show up here",
+                            "SaveProject — save only after confirming everything is clean"
                         });
             }
             catch (PortalException pex)
@@ -196,8 +196,8 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         /// <summary>
-        /// 三个删除工具共用的成品报告。抽出来是因为「什么算成功」这条口径必须三处完全一致 ——
-        /// 分开写迟早会有一处漏掉「回读未确认」或「交叉引用查不到」的措辞，而那正是这一族的命门。
+        /// Shared response builder for all three delete tools. Extracted so "what counts as success" stays identical —
+        /// separate copies inevitably drop "readback unconfirmed" or "cross-reference unavailable" wording.
         /// </summary>
         private static ResponseJsonReport BuildDeletionReport(
             JsonObject data, bool dryRun, bool crossRefOk,
@@ -217,27 +217,27 @@ namespace TiaMcpServer.ModelContextProtocol
             bool ok;
             if (dryRun)
             {
-                // 预览路径：工程一行没动。交叉引用是预览的全部价值，取不到就必须明说，
-                // 否则「成功」会被读成「确认可以删」—— 删除类工具里这是代价最大的错档。
+                // Preview path: project untouched. Cross-references are the entire value of preview; say clearly if unavailable,
+                // otherwise "ok" gets misread as "confirmed safe to delete" — the costliest error for delete tools.
                 ok = true;
-                message = $"[dryRun] 未做任何改动。目标 {objectLabel}，"
+                message = $"[dryRun] No changes made. Target {objectLabel}; "
                         + (crossRefOk
-                            ? $"交叉引用 {data["crossReferenceCount"]} 条（见 data.crossReferences）。"
-                            : "⚠️ 交叉引用查不到 —— 这不等于没人引用它，请先自行核对。")
+                            ? $"cross-references: {data["crossReferenceCount"]} (see data.crossReferences)."
+                            : "⚠️ cross-references unavailable — this does NOT mean nothing references it; verify manually first.")
                         + dryRunTail;
             }
             else if (deleted && verifiedAbsent)
             {
                 ok = true;
-                message = $"{objectLabel} 已删除，并已重新读回确认它确实不在了。";
+                message = $"{objectLabel} deleted and confirmed absent via readback.";
             }
             else
             {
-                // 走到这里说明 Delete() 调过但回读没能确认对象消失。绝不当成功报。
+                // Reaching here means Delete() was called, but readback did not confirm absence. Never report success.
                 ok = false;
-                message = $"⚠️ 未验证：{objectLabel} 的删除结果无法确认（deleted={deleted}, verifiedAbsent={verifiedAbsent}）。"
-                        + "请在 TIA 里手工确认该对象是否还在，不要按「已删除」继续操作。";
-                warnings.Add("删除后的回读确认没有通过，本次结果不可信。");
+                message = $"⚠ UNVERIFIED: deletion outcome for {objectLabel} could not be confirmed (deleted={deleted}, verifiedAbsent={verifiedAbsent}). "
+                        + "Check in TIA whether the object still exists; do not assume it was deleted.";
+                warnings.Add("Post-delete readback confirmation failed; this result cannot be trusted.");
             }
 
             return new ResponseJsonReport

@@ -213,12 +213,11 @@ namespace TiaMcpServer.Siemens
             return result;
         }
 
-        // 判断一个 attach 失败是不是"白名单/授权被拒"（Openness 用户组、授权白名单）。
-        // 这类拒绝跟具体是哪个 Portal 进程无关——换下一个候选、乃至自己新起一个实例，
-        // 结果都一样被拒。用类型名字符串匹配而不是 catch 具体类型：
-        // EngineeringSecurityException 来自运行时解析的 Openness 程序集（V20/V21 两套 csproj），
-        // 不引入编译期依赖更稳。沿 InnerException 链走，因为它常被
-        // EngineeringTargetInvocationException 之类包一层。
+        // Detect whether an attach failure is a whitelist/authorization refusal (Openness user group).
+        // Such refusals do not depend on which Portal process is targeted — trying another process or
+        // launching a new instance fails identically. Match by type name string instead of catching the
+        // type directly to avoid compile-time dependency on version-specific Openness assemblies (V20/V21).
+        // Walk InnerException because it is often wrapped in EngineeringTargetInvocationException.
         private static bool IsSecurityRefusal(Exception? ex)
         {
             var e = ex;
@@ -245,7 +244,7 @@ namespace TiaMcpServer.Siemens
                 // connect to running TIA Portal
                 var processes = TiaPortal.GetProcesses();
                 _logger?.LogInformation($"TIA Portal process count: {processes.Count()}");
-                // 每个进程为什么附加不上。下面新起实例也失败时要带进报错（issue #51）。
+                // Reason each process failed to attach; included if launching a new instance also fails (issue #51).
                 var attachNotes = new List<string>();
                 if (processes.Any())
                 {
@@ -321,15 +320,14 @@ namespace TiaMcpServer.Siemens
                             LastConnectError = ex.ToString();
                             attachNotes.Add(ConnectFailureText.AttachFailed(proc.Id, ex));
 
-                            // "这个候选连不上"（忙 / attach 超时 / 没有工程）可以换下一个；
-                            // 但白名单/授权被拒换谁都一样，继续扫毫无意义且有害：扫空所有候选后
-                            // 会落到下面"新起一个无头 TIA 实例"，那次同样被拒，却在用户机器上
-                            // 留下一个空转的孤儿 Siemens.Automation.Portal 进程。所以当场原样重抛，
-                            // 让调用方拿到真因而不是"没有可 attach 的实例"。
+                            // Transient per-process failures (busy / timeout / no project) can skip to the next process,
+                            // but whitelist/authorization refusals fail identically everywhere — falling through to
+                            // launching a headless TIA instance would leave an orphaned idle Siemens.Automation.Portal
+                            // process. Rethrow immediately so the caller gets the real cause.
                             if (IsSecurityRefusal(ex))
                             {
-                                // 先释放此前记下的可 attach 候选——已经不会有人用它了。
-                                // 置 null 后，当前候选（若正是它）也能被 finally 正常释放，不漏 COM 引用。
+                                // Dispose any earlier attachable candidate we will no longer use.
+                                // Setting it to null ensures finally disposes candidate too (if it's the same object).
                                 if (firstAttachable != null)
                                 {
                                     if (firstAttachable != candidate)
@@ -385,12 +383,12 @@ namespace TiaMcpServer.Siemens
             }
             catch (PortalException)
             {
-                // 上面已经带着附加经过报出来了，别再包一层把它换成只剩新起实例那句的文案。
+                // Already carries attach failure details; do not re-wrap into a launch-only message.
                 throw;
             }
             catch (Exception ex)
             {
-                // 统一错误处理：硬失败抛结构化异常，替代 return false + LastConnectError 侧信道
+                // Unified error handling: throw structured exception instead of return false + LastConnectError side channel.
                 throw new PortalException(PortalErrorCode.OpennessError, $"ConnectPortal failed: {FormatExceptionDetail(ex)}", inner: ex);
             }
         }
@@ -471,16 +469,16 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 起一个**全新的无头 TIA Portal 实例**，不去 attach 任何已经在跑的实例。
+        /// Launches a **brand-new headless TIA Portal instance** without attaching to any running instance.
         ///
-        /// 为什么需要它：ConnectPortal 会优先接管**已经开着工程**的那个实例，
-        /// 而 OpenProject 又（正确地）拒绝动别人的工程 —— 于是用户只要博途里开着
-        /// 任何工程，MCP 就**完全用不了**。那不是安全，那是把人挡在门外。
-        /// 有了这条路，用户可以一边在界面里干活，一边让 MCP 在自己的实例里跑自己的工程。
+        /// Why this is needed: ConnectPortal prefers taking over an instance that **already has a project open**,
+        /// while OpenProject (correctly) refuses to touch another user's project — so if the user had any project
+        /// open in TIA Portal, MCP was completely unusable. With this path, the user can keep working in the UI
+        /// while MCP runs its own project in an isolated instance.
         ///
-        /// 必须是这个 MCP 进程里的第一个连接动作：已经绑了别的连接再起隔离实例，
-        /// 只会留下一个没人管的 Siemens.Automation.Portal 进程，之后别的 attach 会把它
-        /// 抢走，表现为间歇性的「no open project」。
+        /// Must be the first connection action in this MCP process: spawning an isolated instance after binding
+        /// another connection leaves an orphaned Siemens.Automation.Portal process that later attach calls can
+        /// grab, causing intermittent "no open project" errors.
         /// </summary>
         public bool ConnectIsolatedPortal()
         {
@@ -576,8 +574,8 @@ namespace TiaMcpServer.Siemens
             if (string.IsNullOrWhiteSpace(projectName)) return false;
             projectName = projectName.Trim();
 
-            // Connect 之后 TIA 的 LocalSessions / Projects 是异步填充的，
-            // 这里轮询最多 15s，避免 Connect+Attach 并行或刚启动时刷出 false。
+            // After Connect, TIA populates LocalSessions / Projects asynchronously.
+            // Poll for up to 15s to avoid false negatives during parallel Connect+Attach or startup.
             var deadline = DateTime.UtcNow.AddSeconds(15);
             while (true)
             {
@@ -712,7 +710,7 @@ namespace TiaMcpServer.Siemens
 
             if (IsPortalNull())
             {
-                // ConnectPortal 现以 PortalException 报硬失败；此处保留 OpenProject 原有 bool 契约
+                // ConnectPortal now throws PortalException on hard failures; preserve OpenProject's bool contract here.
                 try { ConnectPortal(); }
                 catch (PortalException ex)
                 {

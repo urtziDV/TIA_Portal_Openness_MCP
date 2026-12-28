@@ -1,9 +1,9 @@
 {
   "mcpServers": {
     "tia-portal": {
-      "comment": "推荐先试一键配置：双击 配置MCP.bat（V20 用 配置MCP-v20.bat），无需手改本文件。手动配置时：把 command 改成你解压/克隆目录下的 exe 绝对路径——交付 zip 用 tools\\tiaportal-mcp\\src\\TiaMcpServer\\bin\\Release\\net48\\TiaMcpServer.exe（V20 为 bin-v20\\Release\\net48）；git 克隆用 runtime\\v21\\TiaMcpServer.exe。非默认安装位置在 args 里加 --tia-portal-location 与 --tia-major-version。",
-      "command": "C:\\REPLACE_ME\\TIA_Portal_Openness_MCP\\runtime\\v21\\TiaMcpServer.exe",
-      "args": ["--tia-major-version", "21"],
+      "comment": "Recommended: run setup-mcp.bat (or setup-mcp-v20.bat for V20) to configure automatically. For manual setup, build from source with scripts/Build-Server.ps1 (outputs to tools\\tiaportal-mcp\\src\\TiaMcpServer\\bin\\Release\\net48\\TiaMcpServer.exe, or bin-v20\\Release\\net48 for V20) or point to runtime\\v21\\TiaMcpServer.exe if present. Runs in safe read-only mode by default; opt in to writes or downloads explicitly with --allow-write, --allow-plc-download, and optionally --audit-log <path>. Use --lang en or --lang es for localization, and --tia-portal-location for non-default TIA installs.",
+      "command": "C:\\REPLACE_ME\\TIA_Portal_Openness_MCP\\tools\\tiaportal-mcp\\src\\TiaMcpServer\\bin\\Release\\net48\\TiaMcpServer.exe",
+      "args": ["--tia-major-version", "21", "--lang", "en"],
       "env": {}
     }
   }

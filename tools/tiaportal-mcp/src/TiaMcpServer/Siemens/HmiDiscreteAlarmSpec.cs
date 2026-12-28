@@ -5,32 +5,33 @@ using System.Linq;
 namespace TiaMcpServer.Siemens
 {
     /// <summary>
-    /// Unified 离散报警写入前的**本地预检** —— 零 Openness 依赖，能链进离线套件真执行。
+    /// **Local pre-check** before writing a Unified discrete alarm — zero Openness dependencies,
+    /// linked directly into the offline test suite.
     ///
-    /// 为什么要预检（2026-09-17 真机，V21 MTP1200，TankStationDemo 副本）：下面三种输入
-    /// Openness 的 setter **照单全收、读回也一致**，要到 CompileAndDiagnoseHmi 才报错，
-    /// 而那时报警已经建进工程了：
-    ///   · 报警类别写一个不存在的名字 → "The alarm class property of alarm X is invalid."
-    ///   · 触发变量是 Real          → "Trigger tag: The data type of the tag is not permitted for this type of alarm."
-    ///   · 两条报警同一个变量+同一位  → "Trigger tag: The tag/bit combination is also used for other HMI alarms."（两条都报）
-    /// 位号越界（Bool 写 1、Word 写 16、DInt 写 32、Byte 写 8）setter 会拒，
-    /// 但那时报警已经 Create 出来了 —— 同样是半成品。所以位宽也在这里先判。
+    /// Why pre-check (2026-09-17 real hardware, V21 MTP1200, TankStationDemo copy): the following three inputs
+    /// are **accepted silently by Openness setters and read back identically**, failing only during
+    /// CompileAndDiagnoseHmi after the alarm has already been created in the project:
+    ///   - Non-existent alarm class name -> "The alarm class property of alarm X is invalid."
+    ///   - Real trigger tag              -> "Trigger tag: The data type of the tag is not permitted for this type of alarm."
+    ///   - Duplicate tag+bit across 2 alarms -> "Trigger tag: The tag/bit combination is also used for other HMI alarms." (both fail)
+    /// Out-of-range bit numbers (Bool=1, Word=16, DInt=32, Byte=8) are rejected by the setter, but only after
+    /// the alarm object has already been created (leaving a half-built alarm). So bit width is checked here too.
     /// </summary>
     public static class HmiDiscreteAlarmSpec
     {
-        /// <summary>能当触发变量的类型和位宽：只有 Bool 和位串类型。</summary>
+        /// <summary>Tag types allowed as discrete alarm triggers and their bit widths: only Bool and bit-string types.</summary>
         private static readonly Dictionary<string, int> BitWidth = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
             ["Bool"] = 1, ["Byte"] = 8, ["Word"] = 16, ["DWord"] = 32, ["LWord"] = 64,
         };
 
-        /// <summary>真机确认过不能当离散报警触发变量的类型（V21，内部变量和 PLC 外部变量都一样，2026-10-26 逐类型编译）：
-        /// 有符号、无符号整数全部被拒（SInt/USInt/Int/UInt/DInt/UDInt/LInt/ULInt），浮点、字符串也拒。
-        /// 只拒这些 —— 没见过的类型放行给 TIA 判，不替它编一条规则。</summary>
+        /// <summary>Types confirmed on real hardware not to be allowed as discrete alarm triggers (V21, for both internal and PLC tags,
+        /// verified per type 2026-10-26): all signed/unsigned integers (SInt/USInt/Int/UInt/DInt/UDInt/LInt/ULInt), floats, and strings are rejected.
+        /// Reject only these — unknown types pass through for TIA to decide.</summary>
         private static readonly string[] NotPermittedPrefixes =
             { "Real", "LReal", "String", "WString", "SInt", "USInt", "Int", "UInt", "DInt", "UDInt", "LInt", "ULInt" };
 
-        /// <summary>检查位号对这个数据类型合不合法。返回 null = 通过（含「类型没见过，交给 TIA」）。</summary>
+        /// <summary>Checks whether the bit number is valid for the given data type. Returns null if valid (including unknown types left for TIA).</summary>
         public static string? CheckTrigger(string? dataType, int bitNumber)
         {
             var dt = (dataType ?? "").Trim();
@@ -40,19 +41,19 @@ namespace TiaMcpServer.Siemens
             {
                 if (bitNumber < 0 || bitNumber >= width)
                     return width == 1
-                        ? $"触发变量是 {dt}，位号只能是 0（传的是 {bitNumber}）"
-                        : $"触发变量是 {dt}（{width} 位），位号必须在 0..{width - 1}（传的是 {bitNumber}）";
+                        ? $"trigger tag is {dt}, so bitNumber can only be 0 (got {bitNumber})"
+                        : $"trigger tag is {dt} ({width}-bit), so bitNumber must be in 0..{width - 1} (got {bitNumber})";
                 return null;
             }
 
             if (NotPermittedPrefixes.Any(p => dt.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
-                return $"触发变量是 {dt}，离散报警不收这个类型（TIA 编译报 'The data type of the tag is not permitted for this type of alarm'）。"
-                     + "请用 Bool 或位串类型（Byte/Word/DWord/LWord）的变量；整数要当报警位用，HMI 变量的数据类型改成同宽度的 Word/DWord";
+                return $"trigger tag is {dt}, which is not permitted for discrete alarms (TIA compile error: 'The data type of the tag is not permitted for this type of alarm'). "
+                     + "Use a Bool or bit-string tag (Byte/Word/DWord/LWord); to trigger alarms from integer bits, change the HMI tag data type to a Word/DWord of the same width";
             return null;
         }
 
-        /// <summary>按名字找报警类别。TIA 的类名大小写不敏感（写 "warning" 读回 "Warning"），
-        /// 返回工程里的规范写法；找不到返回 null。</summary>
+        /// <summary>Finds an alarm class by name. TIA class names are case-insensitive (writing "warning" reads back "Warning");
+        /// returns the canonical spelling in the project, or null if not found.</summary>
         public static string? ResolveAlarmClass(IEnumerable<string> existingClasses, string wanted)
         {
             var list = (existingClasses ?? Enumerable.Empty<string>()).ToList();
@@ -67,7 +68,7 @@ namespace TiaMcpServer.Siemens
             public long Bit;
         }
 
-        /// <summary>找「另一条」占了同一个变量+位的报警（自己不算）。</summary>
+        /// <summary>Finds *another* alarm already using the same tag+bit (excludes self).</summary>
         public static Trigger? FindTriggerConflict(IEnumerable<Trigger> existing, string alarmName, string tag, long bit)
         {
             if (string.IsNullOrWhiteSpace(tag)) return null;

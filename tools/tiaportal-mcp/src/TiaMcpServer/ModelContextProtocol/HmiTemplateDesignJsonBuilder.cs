@@ -77,7 +77,7 @@ namespace TiaMcpServer.ModelContextProtocol
                         item["properties"] = executionProps;
                     }
 
-                    // 中文说明：执行 JSON 只写当前 Openness 验证过的样式路径，完整设计意图仍保留在模板文件中。
+                    // Note: execution JSON only writes style paths verified in Openness; full design intent remains in the template file.
                     if (source["FontSize"] is JsonNode fontSize)
                     {
                         item["font"] = new JsonObject { ["Size"] = fontSize.DeepClone() };

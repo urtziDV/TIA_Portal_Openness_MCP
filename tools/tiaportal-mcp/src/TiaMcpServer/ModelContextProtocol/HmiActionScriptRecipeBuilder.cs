@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// WinCC Unified HMI 动作脚本配方生成器。
-    /// 这里只做离线脚本生成和 lint，不连接 TIA，不写 HMI 项目。
+    /// WinCC Unified HMI action-script recipe generator.
+    /// Performs offline script generation and linting only; does not connect to TIA or modify any HMI project.
     /// </summary>
     public static class HmiActionScriptRecipeBuilder
     {
@@ -149,9 +149,9 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["templateDirectory"] = templateDirectory,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线生成 HMI 动作脚本，不连接 TIA Portal，不执行 SyntaxCheck。",
-                    ["write"] = "只写 reports 目录下的脚本配方探针报告，不修改 HMI 模板、参考项目或交付包。",
-                    ["apply"] = "真正应用到 HMI 时仍必须调用 TIA SyntaxCheck，并读回 ScriptCode。"
+                    ["tia"] = "Offline HMI action-script generation; does not connect to TIA Portal or run SyntaxCheck.",
+                    ["write"] = "Writes only script-recipe probe reports under the reports directory; does not modify HMI templates, reference projects, or delivery packages.",
+                    ["apply"] = "When actually applying to HMI, you must still run TIA SyntaxCheck and read back ScriptCode."
                 },
                 ["templateCount"] = (analysis["templates"] as JsonArray)?.Count ?? 0,
                 ["generatedActionCount"] = generated.Count,
@@ -201,7 +201,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
 
             var sb = new StringBuilder();
-            sb.AppendLine("// 高风险写入：实际应用前必须增加范围校验和操作员确认。");
+            sb.AppendLine("// High-risk write: add range validation and operator confirmation before applying.");
             foreach (var tag in tags)
             {
                 sb.AppendLine("// TODO: validate and write " + tag);
@@ -218,7 +218,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
 
             var sb = new StringBuilder();
-            sb.AppendLine("// 高风险写入：实际应用前必须增加范围校验、权限校验和操作员确认。");
+            sb.AppendLine("// High-risk write: add range validation, permission check, and operator confirmation before applying.");
             sb.AppendLine("// TODO: validate value and write " + tags[0]);
             return sb.ToString().TrimEnd();
         }
@@ -231,7 +231,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 return "";
             }
 
-            return "// 打开弹窗：" + targetPopup + Environment.NewLine +
+            return "// Open popup: " + targetPopup + Environment.NewLine +
                    "// TODO: bind to the verified WinCC Unified popup-open API for this project version.";
         }
 
@@ -243,7 +243,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 return "";
             }
 
-            return "// 切换画面：" + targetScreen + Environment.NewLine +
+            return "// Switch screen: " + targetScreen + Environment.NewLine +
                    "// TODO: bind to the verified WinCC Unified screen-navigation API for this project version.";
         }
 

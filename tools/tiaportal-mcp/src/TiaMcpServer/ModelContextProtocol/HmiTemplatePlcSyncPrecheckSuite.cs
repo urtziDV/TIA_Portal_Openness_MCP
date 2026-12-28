@@ -10,8 +10,8 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Unified HMI 模板与 PLC 符号同步预检套件。
-    /// 只做离线读取和报告输出，用于阻断“凭空绑定变量”的风险。
+    /// Unified HMI template vs PLC symbol sync precheck suite.
+    /// Performs offline reads and report generation only, blocking the risk of binding invented tags.
     /// </summary>
     public static class HmiTemplatePlcSyncPrecheckSuite
     {
@@ -50,9 +50,9 @@ namespace TiaMcpServer.ModelContextProtocol
                          && selfTest["ok"]?.GetValue<bool>() == true,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线同步预检：不连接 TIA Portal，不打开工程，不导入 PLC/HMI 对象。",
-                    ["write"] = "只写 reports 目录下的报告；不修改模板、reference、交付包或真实工程。",
-                    ["binding"] = "只有完整 PLC 符号存在且数据类型兼容时，模板绑定才标记为 ready；缺失或不兼容必须阻断。"
+                    ["tia"] = "Offline sync precheck: does not connect to TIA Portal, open projects, or import PLC/HMI objects.",
+                    ["write"] = "Writes reports only under the reports directory; does not modify templates, references, delivery packages, or real projects.",
+                    ["binding"] = "A template binding is marked ready only when the full PLC symbol exists and its data type is compatible; missing or incompatible symbols block binding."
                 },
                 ["templateCount"] = precheck.Count,
                 ["readyTemplateCount"] = readyCount,
@@ -125,10 +125,10 @@ namespace TiaMcpServer.ModelContextProtocol
                         ["mappingRequired"] = !string.IsNullOrWhiteSpace(mappedPlcTag),
                         ["status"] = symbolFound && typeCompatible ? "ready" : "blocked",
                         ["reason"] = !symbolFound
-                            ? "PLC 完整符号不存在，禁止绑定。"
+                            ? "Full PLC symbol does not exist; binding forbidden."
                             : !typeCompatible
-                                ? "PLC 数据类型与 HMI 变量类型不兼容，禁止绑定。"
-                                : "PLC 完整符号存在且类型兼容。"
+                                ? "PLC data type is incompatible with the HMI tag type; binding forbidden."
+                                : "Full PLC symbol exists and data type is compatible."
                     };
                     bindingChecks.Add(check);
                     if (!symbolFound) missing.Add(check.DeepClone());
@@ -148,8 +148,8 @@ namespace TiaMcpServer.ModelContextProtocol
                     ["status"] = blocked ? "blocked" : "ready",
                     ["gate"] = blocked ? "do-not-apply" : "ready-for-temporary-project-validation",
                     ["note"] = blocked
-                        ? "模板仍可用于设计分析，但不能执行 HMI 变量创建、动态化绑定或事件写入。"
-                        : "离线符号预检通过，下一步仍需临时 TIA 工程导入/读回/诊断验证。"
+                        ? "Template may still be used for design analysis, but HMI tag creation, dynamization binding, or event writes are blocked."
+                        : "Offline symbol precheck passed; next step still requires temporary TIA project import, readback, and diagnostic verification."
                 });
             }
 
@@ -310,9 +310,9 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线预检，不连接 TIA Portal，不打开或修改工程。");
-            md.AppendLine("- 只输出 reports 报告；不修改模板、reference 或交付包。");
-            md.AppendLine("- PLC 完整符号不存在或类型不兼容时，HMI 绑定必须阻断。");
+            md.AppendLine("- Offline precheck: does not connect to TIA Portal, open, or modify projects.");
+            md.AppendLine("- Writes reports only under the reports directory; does not modify templates, references, or delivery packages.");
+            md.AppendLine("- HMI bindings are blocked whenever the full PLC symbol is missing or has an incompatible type.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);

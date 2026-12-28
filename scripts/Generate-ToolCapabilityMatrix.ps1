@@ -65,12 +65,12 @@ foreach ($m in $blockRx.Matches($text)) {
 if ($tools.Count -eq 0) { throw "No [McpServerTool] entries parsed from $SourceFile" }
 
 $sb = New-Object System.Text.StringBuilder
-[void]$sb.AppendLine("# MCP 工具能力矩阵")
+[void]$sb.AppendLine("# MCP Tool Capability Matrix")
 [void]$sb.AppendLine("")
-[void]$sb.AppendLine("本文件由源码中的 ``[McpServerTool]`` 静态抽取生成，运行时仍以 ``tools/list`` 为准。")
+[void]$sb.AppendLine("Statically extracted from ``[McpServerTool]`` attributes in source; runtime ``tools/list`` remains authoritative.")
 [void]$sb.AppendLine("")
-[void]$sb.AppendLine(("- 生成时间：{0}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss")))
-[void]$sb.AppendLine(("- 工具数量：{0}" -f $tools.Count))
+[void]$sb.AppendLine(("- Generated at: {0}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss")))
+[void]$sb.AppendLine(("- Tool count: {0}" -f $tools.Count))
 [void]$sb.AppendLine("")
 
 foreach ($layer in @("L0", "L1", "L2", "L?")) {

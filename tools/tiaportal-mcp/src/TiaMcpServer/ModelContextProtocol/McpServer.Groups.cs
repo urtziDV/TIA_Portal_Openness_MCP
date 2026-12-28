@@ -14,10 +14,10 @@ namespace TiaMcpServer.ModelContextProtocol
     //     import round-trip, because Openness has no block-reparent API).
     public static partial class McpServer
     {
-        [McpServerTool(Name = "CreatePlcBlockGroup"), Description("[L2][PLC-Software] Create a (nested) program-block group/folder, creating any missing parent groups along the path. Idempotent — returns ok if the group already exists. groupPath uses '/' separators relative to 'Program blocks' root, e.g. 'DemoGroup/手动意图'. Requires: Connect + OpenProject. Use this to set up the 手动/手自动接口/自动 layer folders, then MoveBlockToGroup to organize blocks into them.")]
+        [McpServerTool(Name = "CreatePlcBlockGroup"), Description("[L2][PLC-Software] Create a (nested) program-block group/folder, creating any missing parent groups along the path. Idempotent — returns ok if the group already exists. groupPath uses '/' separators relative to 'Program blocks' root, e.g. 'DemoGroup/ManualIntent'. Requires: Connect + OpenProject. Use this to set up the Manual/Interface/Auto layer folders, then MoveBlockToGroup to organize blocks into them.")]
         public static ResponseMessage CreatePlcBlockGroup(
             [Description("softwarePath: PLC software path, e.g. 'PLC_1'")] string softwarePath,
-            [Description("groupPath: '/'-separated group path under Program blocks, e.g. 'DemoGroup/手动意图'")] string groupPath)
+            [Description("groupPath: '/'-separated group path under Program blocks, e.g. 'DemoGroup/ManualIntent'")] string groupPath)
         {
             try
             {
@@ -53,7 +53,7 @@ namespace TiaMcpServer.ModelContextProtocol
         public static ResponseMessage MoveBlockToGroup(
             [Description("softwarePath: PLC software path, e.g. 'PLC_1'")] string softwarePath,
             [Description("blockName: exact block name to move (searched across all groups)")] string blockName,
-            [Description("targetGroupPath: '/'-separated destination group under Program blocks, e.g. '02_手自动接口'")] string targetGroupPath,
+            [Description("targetGroupPath: '/'-separated destination group under Program blocks, e.g. '02_ModeInterface'")] string targetGroupPath,
             [Description("autoCreateGroup: create the target group path if it does not exist (default true)")] bool autoCreateGroup = true)
         {
             try

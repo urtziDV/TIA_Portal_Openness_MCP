@@ -302,8 +302,8 @@ namespace TiaMcpServer
             md.AppendLine();
             md.AppendLine("## Notes");
             md.AppendLine();
-            md.AppendLine("- 该探针只做离线 JSON/布局质量检查，不连接 TIA，不写项目。");
-            md.AppendLine("- 重叠、密度和文字溢出属于启发式警告；越界、重复名称、无效尺寸和执行 JSON 生成失败属于阻断错误。");
+            md.AppendLine("- This probe performs offline JSON/layout quality checks only; it does not connect to TIA or write projects.");
+            md.AppendLine("- Overlap, density, and text overflow are heuristic warnings; out-of-bounds, duplicate names, invalid sizes, and execution JSON generation failures are blocking errors.");
             File.WriteAllText(mdPath, md.ToString(), Encoding.UTF8);
 
             LogDiag("HMI template layout probe report written:");
@@ -404,9 +404,9 @@ namespace TiaMcpServer
                 ["packageDirectory"] = packageDir,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线探针：不连接 TIA Portal，不打开工程，不导入 HMI 文件。",
-                    ["write"] = "只写 reports 目录下的临时探针文件，不修改工程、reference 或交付包。",
-                    ["binding"] = "验证 HMI 控件动态绑定和按钮事件引用的 HMI tag 是否在变量表 XML 中声明。"
+                    ["tia"] = "Offline probe: does not connect to TIA Portal, open projects, or import HMI files.",
+                    ["write"] = "Writes only temporary probe files under the reports directory; does not modify projects, references, or delivery packages.",
+                    ["binding"] = "Verifies whether HMI tags referenced by dynamic bindings and button events are declared in the tag table XML."
                 },
                 ["checks"] = new JsonArray(
                     new JsonObject
@@ -594,8 +594,8 @@ namespace TiaMcpServer
   ""ScreenDesign"": {
     ""Screen"": {""Name"":""Motor_Main"",""Width"":640,""Height"":480},
     ""Items"": [
-      {""Type"":""Text"",""Name"":""Title"",""Left"":20,""Top"":20,""Width"":260,""Height"":36,""Text"":{""zh-CN"":""电机控制""}},
-      {""Type"":""Button"",""Name"":""Btn_Start"",""Left"":20,""Top"":82,""Width"":130,""Height"":46,""Text"":{""zh-CN"":""启动""},""Actions"":[
+      {""Type"":""Text"",""Name"":""Title"",""Left"":20,""Top"":20,""Width"":260,""Height"":36,""Text"":{""zh-CN"":""Motor Control""}},
+      {""Type"":""Button"",""Name"":""Btn_Start"",""Left"":20,""Top"":82,""Width"":130,""Height"":46,""Text"":{""zh-CN"":""Start""},""Actions"":[
         {""Event"":""Press"",""ActionKind"":""SetBit"",""TargetTag"":""Motor_Start""},
         {""Event"":""Release"",""ActionKind"":""ResetBit"",""TargetTag"":""Motor_Start""}
       ]},
@@ -675,8 +675,8 @@ namespace TiaMcpServer
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线探针，不连接 TIA Portal，不打开工程，不导入 HMI 文件。");
-            md.AppendLine("- 只写 reports 目录下的临时探针文件，不修改工程、reference 或交付包。");
+            md.AppendLine("- Offline probe: does not connect to TIA Portal, open projects, or import HMI files.");
+            md.AppendLine("- Writes only temporary probe files under the reports directory; does not modify projects, references, or delivery packages.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);
@@ -689,7 +689,7 @@ namespace TiaMcpServer
             md.AppendLine("- Bad package missing tags: " + (bad["missingTags"]?.ToJsonString() ?? "[]"));
             md.AppendLine();
             md.AppendLine("## Next Validation");
-            md.AppendLine("- 离线自检通过后，仍需导入临时 Classic/Basic HMI 工程，读回 tags/items/bindings/events 并编译诊断。");
+            md.AppendLine("- After the offline self-check passes, still import into a temporary Classic/Basic HMI project, read back tags/items/bindings/events, and run compile diagnostics.");
             return md.ToString();
         }
 
@@ -1296,8 +1296,8 @@ namespace TiaMcpServer
                 if (string.IsNullOrWhiteSpace(script))
                     throw new InvalidOperationException("Generated action script is empty.");
 
-                // 这条 CLI 的全部目的就是取得真实 SyntaxCheck 证据，所以它显式打开开关；
-                // 默认关闭只针对普通写脚本路径（issue #36）。
+                // This CLI exists specifically to capture real SyntaxCheck evidence, so it opts in explicitly;
+                // the default-off guard applies only to the normal script-write path (issue #36).
                 root["ensureAction"] = ResponseMessageToJson(McpServer.EnsureUnifiedHmiButtonAction(hmiSoftwarePath, screenName, buttonName, eventType, actionKind, tagName, syntaxCheck: true));
                 var setMeta = root["ensureAction"]?["meta"]?["setMeta"] as JsonObject;
                 var syntaxErrorCount = setMeta?["syntaxErrorCount"]?.GetValue<int>() ?? -1;
@@ -1760,23 +1760,23 @@ namespace TiaMcpServer
         {
             var list = new JsonArray
             {
-                "HMI画面优化应优先抽象为JSON设计模板，不直接复制runtime RDF二进制文件；RDF只作为命名、布局复杂度和控件类型参考。",
-                "全局库应通过ProbeGlobalLibrary只读打开并列出MasterCopies/Types后，再决定是否增加导入工具；未完成Openness读回前不要承诺批量导入。",
-                "在线监控只允许读取当前变量状态；监控表对象不得在线新增、删除或修改。",
-                "强制表和强制相关服务保持不可见、不可调用、不可通过反射绕过。",
-                "HMI控件绑定必须同时检查HMI变量和PLC变量/DB成员存在，避免出现只绑定HMI侧、PLC侧无变量的假同步。"
+                "Prefer abstracting HMI screen optimization as JSON design templates instead of copying runtime RDF binaries; use RDF only as reference for naming, layout complexity, and control types.",
+                "Open global libraries read-only via ProbeGlobalLibrary and list MasterCopies/Types before adding import tools; do not promise bulk import prior to Openness readback verification.",
+                "Online monitoring is read-only for current tag values; watch tables must not be created, deleted, or modified online.",
+                "Force tables and force-related services remain hidden, uncallable, and blocked from reflection bypass.",
+                "HMI control bindings must verify both the HMI tag and the PLC tag/DB member exist to avoid false syncs where only the HMI side is bound."
             };
 
             var hmiRuntimeDetected = projectInfo["hmiRuntimeDetected"]?.GetValue<bool>() == true;
             if (hmiRuntimeDetected)
             {
-                list.Add("参考项目包含完整Unified runtime结构，可用于提取画面分类、faceplate数量、图形资源和字体/样式基线。");
+                list.Add("Reference project contains a full Unified runtime structure, usable to extract screen categories, faceplate counts, graphic assets, and font/style baselines.");
             }
 
             var libraryExists = libraryInfo["exists"]?.GetValue<bool>() == true;
             if (libraryExists)
             {
-                list.Add("HMI Template Suite全局库目录存在，下一步应使用TIA Openness只读ProbeGlobalLibrary验证可见的库对象层级。");
+                list.Add("HMI Template Suite global library directory exists; next step is read-only ProbeGlobalLibrary via TIA Openness to verify visible library hierarchy.");
             }
 
             return list;
@@ -1983,7 +1983,7 @@ namespace TiaMcpServer
             try
             {
                 var doc = new XmlDocument();
-                doc.XmlResolver = null; // 安全：禁用外部实体/DTD 解析，防 XXE
+                doc.XmlResolver = null; // Security: disable external entity/DTD resolution to prevent XXE
                 doc.Load(path);
                 var tableNameNode = doc.SelectSingleNode("//*[local-name()='SW.WatchAndForceTables.PlcWatchTable']/*[local-name()='AttributeList']/*[local-name()='Name']");
                 if (tableNameNode != null)
@@ -2199,7 +2199,7 @@ namespace TiaMcpServer
                 try
                 {
                     var doc = new XmlDocument();
-                    doc.XmlResolver = null; // 安全：禁用外部实体/DTD 解析，防 XXE
+                    doc.XmlResolver = null; // Security: disable external entity/DTD resolution to prevent XXE
                     doc.Load(file);
                     foreach (XmlElement name in doc.GetElementsByTagName("Name").OfType<XmlElement>())
                     {
@@ -2345,7 +2345,7 @@ namespace TiaMcpServer
                 try
                 {
                     var doc = new XmlDocument();
-                    doc.XmlResolver = null; // 安全：禁用外部实体/DTD 解析，防 XXE
+                    doc.XmlResolver = null; // Security: disable external entity/DTD resolution to prevent XXE
                     doc.Load(file);
                     var blockElement = doc.GetElementsByTagName("SW.Blocks.GlobalDB").OfType<XmlElement>().FirstOrDefault()
                         ?? doc.GetElementsByTagName("SW.Blocks.FB").OfType<XmlElement>().FirstOrDefault()
@@ -2409,7 +2409,7 @@ namespace TiaMcpServer
                 try
                 {
                     var doc = new XmlDocument();
-                    doc.XmlResolver = null; // 安全：禁用外部实体/DTD 解析，防 XXE
+                    doc.XmlResolver = null; // Security: disable external entity/DTD resolution to prevent XXE
                     doc.Load(file);
                     var udtElement = doc.GetElementsByTagName("SW.Types.PlcStruct").OfType<XmlElement>().FirstOrDefault();
                     if (udtElement == null) continue;
@@ -2636,56 +2636,56 @@ namespace TiaMcpServer
                 if (verifiedExact)
                 {
                     score += 120;
-                    reasons.Add("完整PLC符号精确匹配");
+                    reasons.Add("Exact full PLC symbol match");
                 }
 
                 if (!string.IsNullOrWhiteSpace(desiredLeaf) && string.Equals(leaf, desiredLeaf, StringComparison.OrdinalIgnoreCase))
                 {
                     score += 45;
-                    reasons.Add("叶子名称匹配");
+                    reasons.Add("Leaf name match");
                 }
                 else if (!string.IsNullOrWhiteSpace(hmiLeaf) && string.Equals(leaf, hmiLeaf, StringComparison.OrdinalIgnoreCase))
                 {
                     score += 35;
-                    reasons.Add("HMI名称叶子匹配");
+                    reasons.Add("HMI name leaf match");
                 }
 
                 var overlap = expectedTokens.Intersect(symbolTokens, StringComparer.OrdinalIgnoreCase).Count();
                 if (overlap > 0)
                 {
                     score += Math.Min(35, overlap * 9);
-                    reasons.Add("名称关键词重合:" + overlap);
+                    reasons.Add("Name keyword overlap: " + overlap);
                 }
 
                 if (dataTypeMatch)
                 {
                     score += 20;
-                    reasons.Add("数据类型兼容");
+                    reasons.Add("Compatible data type");
                 }
                 else
                 {
                     score -= 25;
-                    reasons.Add("数据类型不匹配");
+                    reasons.Add("Data type mismatch");
                 }
 
                 if (normalizedSymbol.IndexOf("HMI", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     score += 10;
-                    reasons.Add("HMI相关DB/变量");
+                    reasons.Add("HMI-related DB/tag");
                 }
 
                 if (desired.IndexOf("Axis", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    Regex.IsMatch(normalizedSymbol, "Axis|Gantry|Crane|大车|小车|行走|速度|位置", RegexOptions.IgnoreCase))
+                    Regex.IsMatch(normalizedSymbol, "Axis|Gantry|Crane|Trolley|Hoist|Travel|Speed|Position", RegexOptions.IgnoreCase))
                 {
                     score += 8;
-                    reasons.Add("轴/运动语义相关");
+                    reasons.Add("Axis/motion semantics match");
                 }
 
                 if (desired.IndexOf("PID", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    Regex.IsMatch(normalizedSymbol, "PID|PV|SP|Kp|Ti|OUT|输出|给定|反馈", RegexOptions.IgnoreCase))
+                    Regex.IsMatch(normalizedSymbol, "PID|PV|SP|Kp|Ti|OUT|Output|Setpoint|Feedback", RegexOptions.IgnoreCase))
                 {
                     score += 8;
-                    reasons.Add("PID语义相关");
+                    reasons.Add("PID semantics match");
                 }
 
                 if (score <= 0) continue;
@@ -2796,9 +2796,9 @@ namespace TiaMcpServer
                 ["PlcExportDirectory"] = plcExportDirectory,
                 ["Safety"] = new JsonObject
                 {
-                    ["Comment"] = "本文件是显式映射文件骨架。只有 MappedPlcTag 非空的项才允许进入后续同步预检和绑定验证。",
-                    ["Rule"] = "候选 Candidates 不能自动绑定，必须人工确认或由确定性规则写入 MappedPlcTag。",
-                    ["DeterministicRuleGate"] = "确定性规则必须命中完整 PLC 符号、数据类型兼容，并记录 MappingSource/DeterministicRule。"
+                    ["Comment"] = "This file is an explicit mapping skeleton. Only entries with a non-empty MappedPlcTag proceed to sync pre-check and binding verification.",
+                    ["Rule"] = "Candidates cannot be auto-bound; MappedPlcTag must be filled by human confirmation or deterministic rules.",
+                    ["DeterministicRuleGate"] = "Deterministic rules must match the full PLC symbol and compatible data type, and record MappingSource/DeterministicRule."
                 },
                 ["Templates"] = new JsonArray()
             };
@@ -2844,19 +2844,19 @@ namespace TiaMcpServer
                         ["AutoBindAllowed"] = autoBindAllowed,
                         ["MappingSource"] = mappingSource,
                         ["DeterministicRule"] = deterministicRule,
-                        ["RejectReason"] = autoBindAllowed ? "" : "没有完整PLC符号精确匹配；候选项只能用于人工/确定性规则确认，不能自动绑定。",
+                        ["RejectReason"] = autoBindAllowed ? "" : "No exact full PLC symbol match; candidates are for human/deterministic confirmation only and cannot be auto-bound.",
                         ["Comment"] = autoBindAllowed
                             ? (mappingSource == "deterministic-project-rule"
-                                ? "中文说明：该映射由确定性项目规则写入，已确认完整 PLC 符号存在且数据类型兼容。"
-                                : "完整 PLC 符号已精确存在，可进入同步预检和临时项目绑定验证。")
-                            : "请确认候选后填写 MappedPlcTag；未填写时不会用于绑定。",
+                                ? "Note: This mapping was written by a deterministic project rule after confirming the full PLC symbol exists and the data type is compatible."
+                                : "Exact full PLC symbol exists; eligible for sync pre-check and temporary project binding verification.")
+                            : "Confirm a candidate and fill in MappedPlcTag; entries left empty will not be bound.",
                         ["RuleEvidence"] = deterministicReason,
                         ["ReviewChecklist"] = new JsonArray
                         {
-                            "确认 PLC 符号完整路径存在，不能只确认根 DB 或块名。",
-                            "确认数据类型与 HMI 控件用途兼容。",
-                            "确认该变量允许 HMI 读写；命令类变量还需要事件安全策略。",
-                            "确认映射来源是人工确认或确定性项目规则，不是候选分数自动选择。"
+                            "Confirm the full PLC symbol path exists, not just the root DB or block name.",
+                            "Confirm the data type is compatible with the HMI control usage.",
+                            "Confirm the tag permits HMI read/write; command tags also require an event safety policy.",
+                            "Confirm MappingSource is human confirmation or a deterministic project rule, not candidate score auto-selection."
                         },
                         ["Candidates"] = (mapping["candidates"] as JsonArray)?.DeepClone() ?? new JsonArray()
                     });

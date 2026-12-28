@@ -547,8 +547,8 @@ namespace S7CommPlusDriver
         }
 
         /// <summary>
-        /// TiaMcpServer 新增（2026-11-02）：强制断开（不发 DeleteObject、不等回复），供调用方超时放弃时用。
-        /// 可从任意线程调；连接没建起来时什么也不做。
+        /// TiaMcpServer added (2026-11-02): forced disconnect (no DeleteObject sent, no reply waited for), for callers giving up on timeout.
+        /// Safe to call from any thread; no-op if the connection is not established.
         /// </summary>
         public void Abort()
         {

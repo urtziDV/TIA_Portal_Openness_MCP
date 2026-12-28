@@ -100,10 +100,9 @@ namespace TiaMcpServer.ModelContextProtocol
             try
             {
                 var res = Portal.DescribeHmiSoftware(softwarePath, maxMembers);
-                // success 原来写的是「成员表非空」。那是把**空**当成了**失败**：
-                // 一个真实存在、但确实没有成员的对象会被报成 success=false，
-                // 调用方于是去"修"一个根本没坏的东西。走到这一行就说明对象已经解析到了
-                // （解析不到在 Portal 层就抛了），这就是成功；空不空看 memberCount。
+                // Previously success required a non-empty member list — conflating **empty** with **failure**:
+                // a real object with zero members reported success=false, sending callers to "fix" a healthy object.
+                // Reaching here means the object resolved (unresolved throws in Portal); check memberCount for emptiness.
                 res.Meta = new JsonObject
                 {
                     ["timestamp"] = DateTime.Now,
@@ -114,7 +113,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }
@@ -133,10 +132,9 @@ namespace TiaMcpServer.ModelContextProtocol
             try
             {
                 var res = Portal.DescribeHmiScreen(softwarePath, screenName, maxMembers);
-                // success 原来写的是「成员表非空」。那是把**空**当成了**失败**：
-                // 一个真实存在、但确实没有成员的对象会被报成 success=false，
-                // 调用方于是去"修"一个根本没坏的东西。走到这一行就说明对象已经解析到了
-                // （解析不到在 Portal 层就抛了），这就是成功；空不空看 memberCount。
+                // Previously success required a non-empty member list — conflating **empty** with **failure**:
+                // a real object with zero members reported success=false, sending callers to "fix" a healthy object.
+                // Reaching here means the object resolved (unresolved throws in Portal); check memberCount for emptiness.
                 res.Meta = new JsonObject
                 {
                     ["timestamp"] = DateTime.Now,
@@ -147,7 +145,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }
@@ -166,10 +164,9 @@ namespace TiaMcpServer.ModelContextProtocol
             try
             {
                 var res = Portal.DescribeHmiTagTable(softwarePath, tagTableName, maxMembers);
-                // success 原来写的是「成员表非空」。那是把**空**当成了**失败**：
-                // 一个真实存在、但确实没有成员的对象会被报成 success=false，
-                // 调用方于是去"修"一个根本没坏的东西。走到这一行就说明对象已经解析到了
-                // （解析不到在 Portal 层就抛了），这就是成功；空不空看 memberCount。
+                // Previously success required a non-empty member list — conflating **empty** with **failure**:
+                // a real object with zero members reported success=false, sending callers to "fix" a healthy object.
+                // Reaching here means the object resolved (unresolved throws in Portal); check memberCount for emptiness.
                 res.Meta = new JsonObject
                 {
                     ["timestamp"] = DateTime.Now,
@@ -180,7 +177,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }
@@ -200,10 +197,9 @@ namespace TiaMcpServer.ModelContextProtocol
             try
             {
                 var res = Portal.DescribeHmiTag(softwarePath, tagTableName, tagName, maxMembers);
-                // success 原来写的是「成员表非空」。那是把**空**当成了**失败**：
-                // 一个真实存在、但确实没有成员的对象会被报成 success=false，
-                // 调用方于是去"修"一个根本没坏的东西。走到这一行就说明对象已经解析到了
-                // （解析不到在 Portal 层就抛了），这就是成功；空不空看 memberCount。
+                // Previously success required a non-empty member list — conflating **empty** with **failure**:
+                // a real object with zero members reported success=false, sending callers to "fix" a healthy object.
+                // Reaching here means the object resolved (unresolved throws in Portal); check memberCount for emptiness.
                 res.Meta = new JsonObject
                 {
                     ["timestamp"] = DateTime.Now,
@@ -214,7 +210,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }
@@ -239,10 +235,9 @@ namespace TiaMcpServer.ModelContextProtocol
             try
             {
                 var res = Portal.DescribeHmiScreenItem(softwarePath, screenName, itemName, maxMembers);
-                // success 原来写的是「成员表非空」。那是把**空**当成了**失败**：
-                // 一个真实存在、但确实没有成员的对象会被报成 success=false，
-                // 调用方于是去"修"一个根本没坏的东西。走到这一行就说明对象已经解析到了
-                // （解析不到在 Portal 层就抛了），这就是成功；空不空看 memberCount。
+                // Previously success required a non-empty member list — conflating **empty** with **failure**:
+                // a real object with zero members reported success=false, sending callers to "fix" a healthy object.
+                // Reaching here means the object resolved (unresolved throws in Portal); check memberCount for emptiness.
                 res.Meta = new JsonObject
                 {
                     ["timestamp"] = DateTime.Now,
@@ -253,7 +248,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }
@@ -274,10 +269,9 @@ namespace TiaMcpServer.ModelContextProtocol
             try
             {
                 var res = Portal.DescribeObjectProperty(objectKind, objectPath, propertyPath, softwarePath, maxMembers);
-                // success 原来写的是「成员表非空」。那是把**空**当成了**失败**：
-                // 一个真实存在、但确实没有成员的对象会被报成 success=false，
-                // 调用方于是去"修"一个根本没坏的东西。走到这一行就说明对象已经解析到了
-                // （解析不到在 Portal 层就抛了），这就是成功；空不空看 memberCount。
+                // Previously success required a non-empty member list — conflating **empty** with **failure**:
+                // a real object with zero members reported success=false, sending callers to "fix" a healthy object.
+                // Reaching here means the object resolved (unresolved throws in Portal); check memberCount for emptiness.
                 res.Meta = new JsonObject
                 {
                     ["timestamp"] = DateTime.Now,
@@ -288,7 +282,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }
@@ -302,7 +296,7 @@ namespace TiaMcpServer.ModelContextProtocol
         public static ResponseMessage EnsureStartStopUnifiedHmi(
             [Description("hmiSoftwarePath: path to HMI software (e.g. 'HMI_RT_1')")] string hmiSoftwarePath,
             [Description("screenName: target screen name (default 'Main')")] string screenName = "Main",
-            [Description("tagTableName: target HMI tag table name (default '默认变量表')")] string tagTableName = "默认变量表",
+            [Description("tagTableName: target HMI tag table name (default 'Default tag table')")] string tagTableName = "Default tag table",
             [Description("plcName: PLC software path / device name for connection + tag mapping (default 'PLC_1')")] string plcName = "PLC_1",
             [Description("connectionName: Unified HMI connection object name (default 'HMI_Connection_1')")] string connectionName = "HMI_Connection_1")
         {
@@ -334,7 +328,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
         }
 
-        [McpServerTool(Name = "EnsureUnifiedHmiTagTable"), Description("[L2][HMI-Unified] Create or verify a Unified HMI tag table exists. Requires: Connect + OpenProject + Unified HMI. Idempotent. Create tag tables before adding tags with EnsureUnifiedHmiTag. Default tag table name is '默认变量表'.")]
+        [McpServerTool(Name = "EnsureUnifiedHmiTagTable"), Description("[L2][HMI-Unified] Create or verify a Unified HMI tag table exists. Requires: Connect + OpenProject + Unified HMI. Idempotent. Create tag tables before adding tags with EnsureUnifiedHmiTag. Default tag table name is 'Default tag table'.")]
         public static ResponseMessage EnsureUnifiedHmiTagTable(
             [Description("hmiSoftwarePath: path to HMI software (e.g. 'HMI_RT_1')")] string hmiSoftwarePath,
             [Description("tagTableName: target HMI tag table name")] string tagTableName)
@@ -1226,7 +1220,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
         }
 
-        [McpServerTool(Name = "RunV2PlanCompletionAudit"), Description("[L2][Validation]Offline-only strict audit for docs/TIA_MCP_常见操作全覆盖方案_V2_二次优化计划.md. It reports verified hard-gate percentage and blocks 100% claims when real TIA/online evidence is missing.")]
+        [McpServerTool(Name = "RunV2PlanCompletionAudit"), Description("[L2][Validation]Offline-only strict audit for docs/TIA_MCP_V2_Optimization_Plan.md. It reports verified hard-gate percentage and blocks 100% claims when real TIA/online evidence is missing.")]
         public static ResponseJsonReport RunV2PlanCompletionAudit(
             [Description("workspaceRoot: repository/workspace root containing docs, tools, and reports.")] string workspaceRoot,
             [Description("reportDirectory: directory where V2 audit reports will be written.")] string reportDirectory)
@@ -1779,10 +1773,9 @@ namespace TiaMcpServer.ModelContextProtocol
             try
             {
                 var res = Portal.DescribeUnifiedHmiButtonEventScript(hmiSoftwarePath, screenName, buttonName, eventType, maxMembers);
-                // success 原来写的是「成员表非空」。那是把**空**当成了**失败**：
-                // 一个真实存在、但确实没有成员的对象会被报成 success=false，
-                // 调用方于是去"修"一个根本没坏的东西。走到这一行就说明对象已经解析到了
-                // （解析不到在 Portal 层就抛了），这就是成功；空不空看 memberCount。
+                // Previously success required a non-empty member list — conflating **empty** with **failure**:
+                // a real object with zero members reported success=false, sending callers to "fix" a healthy object.
+                // Reaching here means the object resolved (unresolved throws in Portal); check memberCount for emptiness.
                 res.Meta = new JsonObject
                 {
                     ["timestamp"] = DateTime.Now,
@@ -1793,7 +1786,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }
@@ -2414,10 +2407,9 @@ namespace TiaMcpServer.ModelContextProtocol
                 var items = Portal.GetPlcTagTables(softwarePath, out var walk);
                 if (items != null)
                 {
-                    // 空清单有三种完全不同的成因：这个 PLC 确实没有表 / TagTables 属性
-                    // 在这个版本上叫别的名字 / 读属性时抛了异常被吞掉。三者返回的东西
-                    // 一模一样，用户报「枚举返回空但删除工具能找到同一张表」时我们手上
-                    // 没有任何证据。所以空清单必须把「走过了什么」一并带回来。
+                    // An empty list has three distinct causes: no tables exist / TagTables property has a different name
+                    // on this version / property read threw and was swallowed. All look identical, leaving zero evidence
+                    // when users report "enumeration returned empty but delete found the table". Include traversal evidence.
                     var meta = new JsonObject { ["timestamp"] = DateTime.Now, ["success"] = true, ["complete"] = walk.SoftwareUnitsFailure == null };
                     if (walk.SoftwareUnitsFailure != null)
                         meta["softwareUnitsFailure"] = "The software units could not be read (" + walk.SoftwareUnitsFailure + "); only the PLC root tables are listed.";
@@ -2435,10 +2427,10 @@ namespace TiaMcpServer.ModelContextProtocol
                     {
                         Message = items.Count > 0
                             ? $"PLC tag tables listed for '{softwarePath}'"
-                            : $"'{softwarePath}' 上没有枚举到任何变量表。这**不一定**表示它没有表 —— "
-                              + "读属性失败也长这样，所以 Meta 里带了这次遍历的证据"
-                              + "（walkedGroupType / tagTablesPropertyFound / tagTablesPropertyError / groupsVisited / notes）。"
-                              + "若你确信有表，把这几项贴给维护者。",
+                            : $"No tag tables enumerated under '{softwarePath}'. This does **not necessarily** mean there are none — "
+                              + "property-read failure looks identical, so Meta carries traversal evidence "
+                              + "(walkedGroupType / tagTablesPropertyFound / tagTablesPropertyError / groupsVisited / notes). "
+                              + "If you expect tables, share those fields with maintainers.",
                         Items = items,
                         Meta = meta
                     };
@@ -2573,9 +2565,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 var names = Portal.GetPlcForceTables(softwarePath);
                 if (names == null)
                 {
-                    // 原来这里返回 Items=[] + 一句「not found」的**正常**响应。
-                    // 只读 Items 的调用方看到的是「这台 PLC 没有强制表」——和「你路径写错了」
-                    // 是完全不同的结论，而它分辨不出来。
+                    // Previously returned Items=[] with a "not found" **normal** response.
+                    // Callers reading only Items saw "this PLC has no force tables" instead of "wrong path".
                     throw new McpException(
                         $"GetPlcForceTables: PLC software not found at '{softwarePath}'. "
                         + "Use GetProjectTree to get the exact PLC path.",
@@ -3210,8 +3201,8 @@ namespace TiaMcpServer.ModelContextProtocol
         {
             try
             {
-                // 必须显式传检查委托：不传时 "execution JSON shape" 这项检查会退化成恒真的同义反复，
-                // 工具描述里承诺的检查等于空转，模板报错也照样返回 ok。
+                // Must pass the check delegate explicitly: omitting it turns "execution JSON shape" into a tautology
+                // returning ok even when the template is broken.
                 var data = HmiTemplateLayoutAnalyzer.AnalyzeDirectory(templateDirectory, HmiTemplateLayoutAnalyzer.ExecutionJsonBuilds);
                 var ok = data["ok"]?.GetValue<bool>() == true;
                 return new ResponseJsonReport
@@ -3265,7 +3256,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }
@@ -3355,7 +3346,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
         }
 
-        [McpServerTool(Name = "WritePlcSclSourceFile"), Description("[L1][PLC-Software][Offline] Write SCL source text to a local .scl external-source file (UTF-8 WITH BOM, so Chinese comments are not imported as mojibake/乱码). This tool does NOT connect to TIA Portal and does NOT import anything — it only writes the file to disk and returns the path plus manual-import instructions. Use it as the robust fallback when XML block import is rejected (e.g. a TIA V20 portal rejecting V21 SimaticML tokens: 'Cannot create SW.Blocks.CompileUnit... token not supported'): the user imports the .scl manually in TIA via project tree → 'External source files' → 'Add new external file', then right-clicks the source → 'Generate blocks from source'. The sclContent must be a complete source, e.g. FUNCTION_BLOCK \"Name\" ... END_FUNCTION_BLOCK.")]
+        [McpServerTool(Name = "WritePlcSclSourceFile"), Description("[L1][PLC-Software][Offline] Write SCL source text to a local .scl external-source file (UTF-8 WITH BOM, so non-ASCII/Chinese comments are not imported as mojibake). This tool does NOT connect to TIA Portal and does NOT import anything — it only writes the file to disk and returns the path plus manual-import instructions. Use it as the robust fallback when XML block import is rejected (e.g. a TIA V20 portal rejecting V21 SimaticML tokens: 'Cannot create SW.Blocks.CompileUnit... token not supported'): the user imports the .scl manually in TIA via project tree → 'External source files' → 'Add new external file', then right-clicks the source → 'Generate blocks from source'. The sclContent must be a complete source, e.g. FUNCTION_BLOCK \"Name\" ... END_FUNCTION_BLOCK.")]
         public static ResponseMessage WritePlcSclSourceFile(
             [Description("sclContent: the full SCL source text (complete FUNCTION_BLOCK / FUNCTION / DATA_BLOCK / TYPE declarations). This is written verbatim.")] string sclContent,
             [Description("outputPath: target .scl file path. If a directory is given (or the path has no extension), the file is named after the first block found in the source. Empty means a temp file under %TEMP%\\tia_mcp_scl.")] string outputPath = "")
@@ -3685,7 +3676,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }
@@ -3838,7 +3829,7 @@ namespace TiaMcpServer.ModelContextProtocol
             " a substring (e.g. 'protection', 'putget', 'ip'). NOTE: GetAttributeInfos() does not enumerate every gettable" +
             " attribute on all CPUs, so absence here means 'not enumerated', not a guaranteed 'no interface'.")]
         public static ResponseJsonReport DumpDeviceAttributes(
-            [Description("devicePath: device name, CPU/program name, or full name (e.g. 'S7-1200 station_1', '示例PLC', 'S7-1500/ET200MP station_1').")] string devicePath,
+            [Description("devicePath: device name, CPU/program name, or full name (e.g. 'S7-1200 station_1', 'DemoPLC', 'S7-1500/ET200MP station_1').")] string devicePath,
             [Description("nameFilter: optional case-insensitive substring to narrow attribute names (e.g. 'protection'). Empty = all.")] string? nameFilter = null)
         {
             try
@@ -4087,7 +4078,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             catch (PortalException pex)
             {
-                // 路径解析不到是调用方的参数问题，不是服务器内部意外错误。
+                // Unresolvable path is a caller argument error, not an unexpected internal server error.
                 throw new McpException(pex.Message, pex,
                     pex.Code == PortalErrorCode.NotFound ? McpErrorCode.InvalidParams : McpErrorCode.InternalError);
             }

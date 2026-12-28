@@ -1,41 +1,41 @@
-# PLC 程序扩展：网络与指令模式（提炼自工程实践 + SKILL 已验证子集）
+# PLC Program Expansion: Network and Instruction Patterns
 
-本页在 `docs/basic-plc-template-library.md` 与 `tools/tiaportal-mcp/skill/SKILL.md`（LAD §9–11、SCL §10）基础上，补充 **常用网络结构** 与 **扩展指令方向**，便于在 `PlcBuildAndImport` / `ImportBlock` / 外部 SCL 中拉长「程序段」而不堆无意义重复。
+Expanding on `docs/basic-plc-template-library.md` and `tools/tiaportal-mcp/skill/SKILL.md` (LAD §9–11, SCL §10), this page covers **common network structures** and **expansion patterns** so blocks built with `PlcBuildAndImport` / `ImportBlock` / external SCL stay structured and maintainable instead of repeating boilerplate.
 
-## 1. LAD：建议的网络分段模式
+## 1. LAD: Recommended Network Segmentation
 
-| 网络段 | 典型内容 | 指令提示 |
-|--------|-----------|-----------|
-| 使能与联锁 | 急停、模式、许可 | 串接触点 → `Coil` / `SCoil` / `RCoil` |
-| 模拟量/限幅 | 设定、上下限 | `Gt`/`Lt`/`Move`/`Add`/`Sub`/`Mul`/`Div` |
-| 定时与沿 | 消抖、脉冲 | **TON/TOF/TP** 仅放在 **FB.Static** 或 **全局 DB**（见 SKILL：F-CPU 下勿放 FC.Temp） |
-| 比较链 | 多段阈值 | `Eq`/`Ne`/`Ge`/`Le` 组合 + OR-box `O` |
-| 数据类型转换 | 整型↔实型 | `Convert`（SrcType/DestType） |
+| Network Segment | Typical Content | Instruction Hints |
+|---|---|---|
+| Enable & interlock | E-stop, mode, permissives | Series contacts → `Coil` / `SCoil` / `RCoil` |
+| Analog / limiting | Setpoint, hi/lo limits | `Gt`/`Lt`/`Move`/`Add`/`Sub`/`Mul`/`Div` |
+| Timers & edges | Debounce, pulses | Place **TON/TOF/TP** only in **FB.Static** or a **global DB** (see SKILL: avoid FC.Temp on F-CPUs) |
+| Comparison chains | Multi-stage thresholds | `Eq`/`Ne`/`Ge`/`Le` combinations + OR-box `O` |
+| Type conversions | Integer ↔ Real | `Convert` (`SrcType`/`DestType`) |
 
-**扩展建议**：在已有 `MCPVerify_FC_LAD*.xml` 基础上，按网络 **复制-改名-改操作数**，增加「报警锁存」「运行小时计数」「互锁矩阵」等独立网络，每网络单一职责。
+**Expansion tip**: Starting from `MCPVerify_FC_LAD*.xml`, duplicate-rename-rebind networks into dedicated responsibilities such as "alarm latch", "runtime hour counter", and "interlock matrix" (one responsibility per network).
 
-## 2. SCL：`PlcBuildAndImport` DSL 与「超出 DSL」
+## 2. SCL: `PlcBuildAndImport` DSL vs. "Beyond DSL"
 
-- DSL 支持：`assignment`、`if`/`else`/`endif`、`line`（自由 token）、`elsif`（条件为 **单 Bool**）。  
-- **不支持**：`FOR`/`WHILE`/`CASE` 等 → 用 **外部 `.scl` + ImportPlcExternalSource + Generate** 或 **TIA 内编写后 ExportBlock**。
+- DSL supports: `assignment`, `if`/`else`/`endif`, `line` (free tokens), and `elsif` (**single Bool** condition).
+- **Not supported**: `FOR`/`WHILE`/`CASE`, etc. → use **external `.scl` + `ImportPlcExternalSource` + Generate**, or edit in TIA and `ExportBlock`.
 
-**扩展建议**：将工艺拆为多个 **FC**：`FC_AlarmLatch`、`FC_ScaleReal`、`FC_Ramp`… 每个 30～80 行 SCL，再在 OB/Main 中顺序调用，比在单 FC 内堆巨型逻辑更易编译与下载。
+**Expansion tip**: Split process logic across multiple focused **FCs** (`FC_AlarmLatch`, `FC_ScaleReal`, `FC_Ramp`, ...), 30–80 lines of SCL each, called sequentially from OB/Main — much easier to compile, review, and download than a single monolithic block.
 
-## 3. 与参考工程（`reference`）的配合
+## 3. Working with External Reference Projects (`reference`)
 
-打开 `reference\Siemens Standard Template V5_V21\*.ap21` 等，在 TIA 中搜索：
+Open reference projects such as `reference\Siemens Standard Template V5_V21\*.ap21` in TIA Portal and inspect:
 
-- `TON`、`CTU`、`MOVE`、`SEL`、`LIMIT`、`NORM_X`、`SCALE_X` 等块用法；  
-- 多语言报警、工艺对象接口 DB 结构。
+- Block usage patterns for `TON`, `CTU`, `MOVE`, `SEL`, `LIMIT`, `NORM_X`, `SCALE_X`;
+- Multilingual alarms and Technology Object interface DB structures.
 
-将 **接口 DB 成员命名** 与 `templates/plc/plcbuild-json/db_hmi_interface.json` 对齐，可减少 HMI 绑定时的符号歧义。
+Align **interface DB member naming** with `templates/plc/plcbuild-json/db_hmi_interface.json` to reduce symbol ambiguity when binding HMI tags.
 
-## 4. 蓝图内已有块与建议增量
+## 4. Existing Blueprint Blocks and Recommended Extensions
 
-| 已有（`templates/plc/plcbuild-json`） | 可增量方向 |
-|----------------------------------------|------------|
-| `fb_timer_counter_demo` | 增加 **CTU 级联**、预置值来自 HMI DB |
-| `fb_step_sequence_demo` | 增加 **互锁步**、超时步、报警步 |
-| `fc_math_compare_demo` | 增加 **Real 比较链** + 死区 `ABS` 模式（SCL 实现） |
+| Existing (`templates/plc/plcbuild-json`) | Suggested Extension |
+|---|---|
+| `fb_timer_counter_demo` | Add **cascaded CTU** counters with presets driven by the HMI DB |
+| `fb_step_sequence_demo` | Add **interlock**, timeout, and alarm steps |
+| `fc_math_compare_demo` | Add a **Real comparison chain** + deadband `ABS` check (in SCL) |
 
-具体 JSON 增量由项目工艺决定；本页只规定 **结构与指令选型** 原则，避免为自动化而生成不可维护的「千行单块」。
+Concrete JSON extensions depend on the target process; this page establishes **structural and instruction-selection** principles to avoid unmaintainable thousand-line single blocks.

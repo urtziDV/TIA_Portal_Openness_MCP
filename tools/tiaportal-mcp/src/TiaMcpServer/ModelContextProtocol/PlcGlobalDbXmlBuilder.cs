@@ -11,8 +11,8 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// PLC 全局 DB XML 构造器。
-    /// 第一版覆盖 Static 成员、数据类型、ExternalWritable、中文注释和 StartValue。
+    /// PLC global DB XML builder.
+    /// First version covers Static members, data types, ExternalWritable, localized comments, and StartValue.
     /// </summary>
     public static class PlcGlobalDbXmlBuilder
     {
@@ -21,13 +21,13 @@ namespace TiaMcpServer.ModelContextProtocol
         public static XDocument BuildDocument(string dbName, int dbNumber, IEnumerable<PlcDbMemberDefinition> staticMembers)
         {
             if (string.IsNullOrWhiteSpace(dbName))
-                throw new ArgumentException("DB 名称不能为空。", nameof(dbName));
+                throw new ArgumentException("DB name cannot be empty.", nameof(dbName));
             if (dbNumber <= 0)
-                throw new ArgumentException("DB 编号必须大于 0。", nameof(dbNumber));
+                throw new ArgumentException("DB number must be greater than 0.", nameof(dbNumber));
 
             var members = staticMembers?.ToArray() ?? throw new ArgumentNullException(nameof(staticMembers));
             if (members.Length == 0)
-                throw new ArgumentException("全局 DB 至少需要 1 个 Static 成员。", nameof(staticMembers));
+                throw new ArgumentException("Global DB requires at least 1 Static member.", nameof(staticMembers));
             ValidateMembers(members);
 
             return new XDocument(
@@ -92,8 +92,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["generatedPath"] = generatedPath,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线生成和解析 GlobalDB XML，不连接 TIA Portal，不导入 PLC DB。",
-                    ["write"] = "只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。"
+                    ["tia"] = "Offline GlobalDB XML generation and parsing; does not connect to TIA Portal or import PLC DBs.",
+                    ["write"] = "Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages."
                 },
                 ["golden"] = golden,
                 ["generated"] = generated,
@@ -124,7 +124,7 @@ namespace TiaMcpServer.ModelContextProtocol
             if (!File.Exists(path))
             {
                 root["ok"] = false;
-                root["error"] = "文件不存在。";
+                root["error"] = "File does not exist.";
                 return root;
             }
 
@@ -248,8 +248,8 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线生成和解析 GlobalDB XML，不连接 TIA Portal，不导入 PLC DB。");
-            md.AppendLine("- 只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。");
+            md.AppendLine("- Offline GlobalDB XML generation and parsing; does not connect to TIA Portal or import PLC DBs.");
+            md.AppendLine("- Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);
@@ -264,7 +264,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 {
                     md.AppendLine("- " + member["name"] + ": " + member["datatype"] +
                                   ", StartValue=" + (string.IsNullOrWhiteSpace(member["startValue"]?.ToString()) ? "<none>" : member["startValue"]) +
-                                  ", 注释=" + (string.IsNullOrWhiteSpace(member["commentZhCn"]?.ToString()) ? "<none>" : member["commentZhCn"]));
+                                  ", comment=" + (string.IsNullOrWhiteSpace(member["commentZhCn"]?.ToString()) ? "<none>" : member["commentZhCn"]));
                 }
             }
 
@@ -278,14 +278,14 @@ namespace TiaMcpServer.ModelContextProtocol
                 .Select(x => x.Key)
                 .ToArray();
             if (duplicates.Length > 0)
-                throw new ArgumentException("DB 成员名重复: " + string.Join(", ", duplicates));
+                throw new ArgumentException("Duplicate DB member names: " + string.Join(", ", duplicates));
 
             foreach (var member in members)
             {
                 if (string.IsNullOrWhiteSpace(member.Name))
-                    throw new ArgumentException("DB 成员名不能为空。");
+                    throw new ArgumentException("DB member name cannot be empty.");
                 if (string.IsNullOrWhiteSpace(member.Datatype))
-                    throw new ArgumentException("DB 成员数据类型不能为空: " + member.Name);
+                    throw new ArgumentException("DB member data type cannot be empty: " + member.Name);
             }
         }
 

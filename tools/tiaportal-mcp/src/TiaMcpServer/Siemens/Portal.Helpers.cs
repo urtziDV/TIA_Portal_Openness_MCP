@@ -337,10 +337,8 @@ namespace TiaMcpServer.Siemens
 
             if (IsProjectNull())
             {
-                // 原来返回空串，工具层的 else 分支于是报「Failed retrieving software tree from 'X'」
-                // + InternalError —— 最常见的一种错（忘了 Connect）拿到的是最没用的一句话：
-                // 既没说该去 Connect，又把用户的操作顺序问题说成服务器内部错误。
-                // 同轮的 GetOnlineState / GetTechnologyObjects 对同一情形已经这么改了，这里补齐。
+                // Previously returned empty string, making callers report "Failed retrieving software tree"
+                // + InternalError instead of telling the user to call Connect first.
                 throw new PortalException(PortalErrorCode.InvalidState,
                     "GetSoftwareTree: no project is open. Call Connect + OpenProject "
                     + "(or AttachToOpenProject) first.");
@@ -401,10 +399,8 @@ namespace TiaMcpServer.Siemens
                 }
                 else
                 {
-                    // 原来这里把一句「找不到」当作**树的内容**返回。工具层只判了
-                    // string.IsNullOrEmpty(tree)，非空即算成功 —— 于是路径写错会得到
-                    // outcome=Success + message「Software tree retrieved from 'XXX'」，
-                    // 而树体里写着找不到。两个信号互相矛盾，客户端只读 message 就被骗了。
+                    // Previously returned a "not found" sentence as the tree body, causing non-empty checks
+                    // to report outcome=Success with a contradictory body.
                     throw new PortalException(PortalErrorCode.NotFound,
                         $"GetSoftwareTree: PLC software not found at '{softwarePath}'." + AvailablePlcPathsSuffix());
                 }
@@ -416,8 +412,7 @@ namespace TiaMcpServer.Siemens
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "Error getting software tree for {SoftwarePath}", softwarePath);
-                // 同理：异常文本原来也被当成树返回，于是「遍历炸在半路」也是一次成功。
-                // 残缺的树比没有树更危险 —— 它看起来完全正常。
+                // Similarly, previously returned exception text as a tree body (making mid-walk failure look like success).
                 throw new PortalException(PortalErrorCode.OpennessError,
                     $"GetSoftwareTree failed halfway through '{softwarePath}': {ex.Message}. "
                     + "The tree would have been INCOMPLETE, so it is not returned.", null, ex);
@@ -627,9 +622,7 @@ namespace TiaMcpServer.Siemens
 
         private SoftwareContainer? GetSoftwareContainer(string softwarePath)
         {
-            // 清空点必须在这里、不能放到 ResolveSoftwareContainerUncached 里：下面有缓存，
-            // 命中缓存时根本不进 Uncached，在那里清会让上一次的错误跨调用残留，
-            // 把一次早已成功的解析说成"遍历出错"。放在入口＝每次对外解析都从干净状态开始。
+            // Clear here rather than inside ResolveSoftwareContainerUncached so cached hits start from a clean state.
             _deviceScanFirstError = null;
 
             if (_project == null)
@@ -755,17 +748,15 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 遍历设备树时被吞掉的首个异常（"位置: 异常类型: message"），没有则为 null。
-        /// 为什么要存这么一份：FindFirstSoftwareContainer 是静态方法、返回值又只有
-        /// SoftwareContainer?，改签名会波及大量调用点；把真因暂存在这里，才能在不动签名的
-        /// 前提下让上层的"找不到 PLC"消息说出真话，而不是让用户去改一个本来就对的路径。
-        /// [ThreadStatic]：Openness 调用按线程走，避免并发会话互相串消息。
+        /// First exception swallowed during device-tree traversal ("location: ExceptionType: message"), or null.
+        /// Stored on [ThreadStatic] because FindFirstSoftwareContainer is static and returns only SoftwareContainer?,
+        /// letting upper layers report the real cause instead of blaming a valid path.
         /// </summary>
         [ThreadStatic]
         private static string? _deviceScanFirstError;
 
         /// <summary>
-        /// 只记首个：后续异常多半是同一个代理故障的连锁反应，首个最接近真因。
+        /// Record only the first exception (later ones are usually cascading proxy failures).
         /// </summary>
         private static void RecordDeviceScanError(string where, Exception ex)
         {
@@ -773,8 +764,7 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 供"找不到 PLC"一类消息拼接的后缀；本次解析没有吞过异常时返回空串
-        /// （保证遍历正常时消息与以前逐字节相同）。
+        /// Diagnostic suffix for "PLC not found" messages; empty string when traversal succeeded cleanly.
         /// </summary>
         public string DeviceScanErrorSuffix()
         {
@@ -813,22 +803,21 @@ namespace TiaMcpServer.Siemens
                     }
                     catch (Exception ex)
                     {
-                        // 这里抛异常＝整棵子树被静默剪掉，PLC 可能就在被剪掉的那半边。
-                        // 继续遍历其余分支（保持原行为），但把真因留下。
+                        // Exception here silently prunes an entire subtree; continue other branches but record the cause.
                         RecordDeviceScanError("DeviceItems(" + (TryGetDeviceItemName(it) ?? "?") + ")", ex);
                     }
                 }
             }
             catch (Exception ex)
             {
-                // 这里抛异常＝整次遍历被静默中止，结果一定是"找不到"，必须留下真因。
+                // Exception here silently aborts the traversal; record the root cause.
                 RecordDeviceScanError("DeviceTreeScan", ex);
             }
             return null;
         }
 
         /// <summary>
-        /// 取 DeviceItem 名字用于错误定位；读 Name 本身也可能抛（代理已失效），所以再包一层。
+        /// Reads DeviceItem.Name safely for error diagnostics (reading Name can itself throw on invalidated proxies).
         /// </summary>
         private static string? TryGetDeviceItemName(DeviceItem item)
         {
@@ -896,7 +885,7 @@ namespace TiaMcpServer.Siemens
             // Siemens hardware device names legitimately contain '/', e.g. "S7-1500/ET200MP station_1".
             // An exact full-name match must therefore win BEFORE we treat '/' as a path separator,
             // otherwise such devices are impossible to address (split -> bogus group lookup -> null).
-            // Also accept the IDE-visible CPU name (a DeviceItem name, e.g. "示例PLC"/"DemoPLC"), which differs
+            // Also accept the IDE-visible CPU name (a DeviceItem name, e.g. "SamplePLC"/"DemoPLC"), which differs
             // from the parent Device name (e.g. "S7-1200 station_1"); resolve it back to its owning Device.
             var allDevices = EnumerateAllDevices().ToList();
             var exact = allDevices.FirstOrDefault(d => d.Name.Equals(devicePath, StringComparison.OrdinalIgnoreCase));
@@ -995,13 +984,10 @@ namespace TiaMcpServer.Siemens
             {
                 deviceItem = GetDeviceItemFromDevice(pathSegments, devices, index, out var anchorMatched);
 
-                // 这个循环是有意宽松的：它允许调用方省掉前缀（"PLC_1/AI 2_1" 而不是
-                // "S7-1200 station_1/PLC_1/AI 2_1"），做法是匹配不上就把窗口往后滑一格再试。
-                // 但窗口滑动必须只用于「这一段根本不是这层的东西」，**不能用于
-                // 「这一段对上了、后面某一段对不上」** —— 那种情况下往后滑，最终会被
-                // SelectMany 扫到路径中间的某一段并原样返回，于是「路径打错一段」
-                // 静默变成「拿到它的父级设备项」：读地址读到父级的（空）清单、
-                // 改地址改到父级头上。调用方看不出任何异常。
+                // Intentionally lenient loop: allows callers to omit leading prefixes ("PLC_1/AI 2_1").
+                // Window sliding must only happen when this segment doesn't match this level at all —
+                // never after an anchor segment matched and a later segment failed (otherwise a typo
+                // silently resolves to a parent device item).
                 if (anchorMatched)
                 {
                     return deviceItem;
@@ -1016,9 +1002,8 @@ namespace TiaMcpServer.Siemens
                         devices = group.Devices;
                         if (devices != null)
                         {
-                            // 这里丢弃 anchorMatched 是有意的：设备组可以嵌套
-                            // （"GroupA/GroupB/Device/Item"），下一段对不上组内设备属于正常，
-                            // 要继续往 group.Groups 里找，此处必须允许窗口滑动。
+                            // Discarding anchorMatched is intentional here: device groups can nest
+                            // ("GroupA/GroupB/Device/Item"), so sliding into child groups is expected.
                             deviceItem = GetDeviceItemFromDevice(pathSegments, devices, index + 1, out _);
                         }
 
@@ -1042,22 +1027,14 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <param name="anchorMatched">
-        /// 本层是否**认领**了 pathSegments[index]（匹配到同名 Device 或 DeviceItem）。
-        /// 认领了却返回 null，意思是「锚点对上了，但后面某一段不存在」——
-        /// 调用方必须就此判定失败，不能再把窗口往后滑（滑动会让错误路径解析成祖先节点）。
+        /// Whether this level **claimed** pathSegments[index] (matched a Device or DeviceItem name).
+        /// Returning null after claiming means a later segment does not exist; stop sliding.
         /// </param>
 
         /// <summary>
-        /// 在一组子设备项里按名字找一个，**允许名字本身含 '/'**。
-        ///
-        /// 为什么要这样：deviceItemPath 用 '/' 分段，而西门子的模块名常常自带 '/'——
-        /// `DQ 16x24VDC/0.5A ST_1`、`AI 4xI 2-/4-wire ST_1`、`AQ 4xU/I ST_1`、`DI 6/DQ 4_1`。
-        /// 逐段比对的话，这些模块**从原理上就寻不到址**：不是找不到，是根本表达不出来
-        /// （用户在 issue #33 里点名了这一条）。
-        ///
-        /// 做法是贪心：把 segments[index..] 里的前 k 段拼回 "a/b/c" 再和子项名比，
-        /// **k 从大到小试**，先匹配更长（更具体）的那个，命中就把 consumed 设成 k。
-        /// 子项名是已知的有限集合，所以这不是猜——是拿候选名去对，不会误吃别人的段。
+        /// Finds a child device item by name, **allowing names that contain '/'**
+        /// (e.g. `DQ 16x24VDC/0.5A ST_1`, `AI 4xI 2-/4-wire ST_1`, `AQ 4xU/I ST_1`, `DI 6/DQ 4_1`; issue #33).
+        /// Greedy longest-match from k = max down to 1 against the finite set of sibling names.
         /// </summary>
         private static DeviceItem? MatchChildByName(
             IEnumerable<DeviceItem>? children, string[] segments, int index, out int consumed)
@@ -1103,7 +1080,7 @@ namespace TiaMcpServer.Siemens
                 }
                 else
                 {
-                    // 名字里可能含 '/'，所以每一层都走贪心匹配，吃掉几段由匹配结果决定。
+                    // Names may contain '/', so match greedily at each level.
                     deviceItem = MatchChildByName(device.DeviceItems, pathSegments, index + 1, out var used);
                     var nextIndex = index + 1 + used;
                     while (deviceItem != null && nextIndex < pathSegments.Length)
@@ -1123,8 +1100,7 @@ namespace TiaMcpServer.Siemens
                 .SelectMany(d => d.DeviceItems)
                 .FirstOrDefault(di => di.Name.Equals(segment, StringComparison.OrdinalIgnoreCase));
 
-                // 这一段被认领了就得把**剩下的段也走完**。原来这里找到就直接返回，
-                // 后面的段整段被忽略：'示例PLC/不存在的模块' 会返回 '示例PLC' 本身。
+                // Once claimed, finish matching all remaining segments so 'DemoPLC/NonExistent' never returns DemoPLC itself.
                 if (deviceItem != null)
                 {
                     anchorMatched = true;
@@ -1162,12 +1138,12 @@ namespace TiaMcpServer.Siemens
 
                 PlcBlockGroup? currentGroup = plcSoftware.BlockGroup;
 
-                // GetSoftwareTree labels the root user block group "Program blocks" (localized "程序块").
+                // GetSoftwareTree labels the root user block group "Program blocks" (localized "Bloques de programa").
                 // Callers naturally copy that full path, so skip a leading segment that denotes the root itself.
                 var startIndex = 0;
                 if (groupNames.Length > 0 &&
                     (groupNames[0].Equals("Program blocks", StringComparison.OrdinalIgnoreCase) ||
-                     groupNames[0].Equals("程序块", StringComparison.OrdinalIgnoreCase)))
+                     groupNames[0].Equals("Bloques de programa", StringComparison.OrdinalIgnoreCase)))
                 {
                     startIndex = 1;
                 }
@@ -1566,14 +1542,10 @@ namespace TiaMcpServer.Siemens
             return anySuccess;
         }
 
-        // 返回值曾经是 bool anySuccess，但它**算了没人看**：两个调用点都丢弃返回值，
-        // 而且子组那一行写的是 `anySuccess = 递归(...)` —— 覆盖而非累积，最终只反映最后一个子组。
-        // 一个既没人读、读了也是错的值，留着只会让人以为这里有个「有没有找到」的信号。
+        // Removed unused bool anySuccess return value (was overwritten per subgroup and discarded by callers).
         private void GetBlocksRecursive(PlcBlockGroup group, List<PlcBlock> list, string regexName = "")
         {
-            // 正则一次编译好。原来是逐块 try/catch：模式写错时每个块都被 catch 掉、
-            // 最后返回空列表，对外表现成「这个 PLC 里没有匹配的块」—— 把「你的模式非法」
-            // 说成了一个具体的、错的事实。
+            // Compile regex once up front so invalid patterns fail cleanly instead of yielding an empty list.
             // Compiled once for the whole walk, not once per group level.
             CollectBlocks(group, list, CompileNameFilterOrThrow(regexName));
         }
@@ -1600,8 +1572,7 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 把 regexName 编成 Regex；空串 = 不过滤（返回 null）。模式非法就当场抛，
-        /// 绝不退化成「一个都没匹配上」—— 那会让调用方以为工程里真的没有这些对象。
+        /// Compiles regexName into a Regex (empty = no filter, returns null). Throws immediately on invalid patterns.
         /// </summary>
         private static Regex? CompileNameFilterOrThrow(string regexName)
         {
@@ -1619,7 +1590,7 @@ namespace TiaMcpServer.Siemens
             }
         }
 
-        // 与 GetBlocksRecursive 同因：返回值没人读、且子组那行是覆盖不是累积，已去掉。
+        // Same as GetBlocksRecursive: removed unused overwritten bool return value.
         private void GetTypesRecursive(PlcTypeGroup group, List<PlcType> list, string regexName = "")
         {
             CollectTypes(group, list, CompileNameFilterOrThrow(regexName));
@@ -1673,10 +1644,10 @@ namespace TiaMcpServer.Siemens
                 case "plc_software":
                 case "plc-software":
                 {
-                    // PLC 优先
+                    // PLC first
                     var plcsw = GetPlcSoftware(objectPath);
                     if (plcsw != null) return plcsw;
-                    // HMI 兜底（Unified / Classic），让 DescribeObject/InvokeObject 也能操作 HMI
+                    // HMI fallback (Unified / Classic) so DescribeObject/InvokeObject work on HMI too
                     try
                     {
                         var sc = GetSoftwareContainer(objectPath);
@@ -1726,7 +1697,7 @@ namespace TiaMcpServer.Siemens
                 case "hmi_tagtable":
                 case "hmi-tagtable":
                 {
-                    // objectPath: "HMI_RT_1:默认变量表"
+                    // objectPath: "HMI_RT_1:Default tag table"
                     var parts = (objectPath ?? "").Split(new[] { ':' }, 2);
                     if (parts.Length != 2) return null;
                     var swPath = parts[0];
@@ -1740,7 +1711,7 @@ namespace TiaMcpServer.Siemens
                 case "hmi_tag":
                 case "hmi-tag":
                 {
-                    // objectPath: "HMI_RT_1:默认变量表:StartPB"
+                    // objectPath: "HMI_RT_1:Default tag table:StartPB"
                     var parts = (objectPath ?? "").Split(new[] { ':' }, 3);
                     if (parts.Length != 3) return null;
                     var swPath = parts[0];
@@ -1768,8 +1739,7 @@ namespace TiaMcpServer.Siemens
                         }
                     }
                     catch { }
-                    // 原来这里还有一层 TryFindByNameInCollection(tagsComp, Array.Empty<string>(), ...) 的"兜底"，
-                    // 但该方法只遍历 propertyHints，空数组＝循环体一次不进＝恒返回 null，是死代码。
+                    // Removed dead fallback TryFindByNameInCollection(tagsComp, Array.Empty<string>(), ...) (empty hints always returned null).
                     return null;
                 }
 
@@ -1786,7 +1756,7 @@ namespace TiaMcpServer.Siemens
                     if (sc?.Software == null) return null;
                     var conns = TryGetPropertyValue(sc.Software, "Connections");
                     if (conns == null) return null;
-                    // 去掉 ?? TryFindByNameInCollection(conns, Array.Empty<string>(), ...)：空 hints 恒返回 null。
+                    // Removed dead ?? TryFindByNameInCollection(conns, Array.Empty<string>(), ...).
                     return FindExistingByName(conns, connectionName);
                 }
 
@@ -1898,10 +1868,7 @@ namespace TiaMcpServer.Siemens
             var o = ResolveObject(objectKind, objectPath, softwarePath);
             if (o == null)
             {
-                // 「找不到」必须是失败。原来这里返回一条 Message="Object not found" 的**正常**响应：
-                // 客户端看到的是 isError=false + 一张空成员表，模型据此断定「这个对象没有任何成员/属性」，
-                // 而真相是路径写错了。反射桥恰恰是**用来猜路径**的工具，猜错时它必须响，
-                // 否则每一次猜错都被记成一条「已确认为空」的事实，越猜越偏。
+                // "Not found" must fail explicitly so callers probing paths don't mistake a wrong path for an empty object.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"{objectKind} '{objectPath}' not found. Resolve the exact path first "
                     + "(GetProjectTree / GetDeviceItemTree / GetSoftwareTree / GetBlocksWithHierarchy); "
@@ -1923,10 +1890,7 @@ namespace TiaMcpServer.Siemens
             var o = ResolveObject(objectKind, objectPath, softwarePath);
             if (o == null)
             {
-                // 「找不到」必须是失败。原来这里返回一条 Message="Object not found" 的**正常**响应：
-                // 客户端看到的是 isError=false + 一张空成员表，模型据此断定「这个对象没有任何成员/属性」，
-                // 而真相是路径写错了。反射桥恰恰是**用来猜路径**的工具，猜错时它必须响，
-                // 否则每一次猜错都被记成一条「已确认为空」的事实，越猜越偏。
+                // "Not found" must fail explicitly so callers probing paths don't mistake a wrong path for an empty object.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"{objectKind} '{objectPath}' not found. Resolve the exact path first "
                     + "(GetProjectTree / GetDeviceItemTree / GetSoftwareTree / GetBlocksWithHierarchy); "
@@ -1961,10 +1925,7 @@ namespace TiaMcpServer.Siemens
             var o = ResolveObject(objectKind, objectPath, softwarePath);
             if (o == null)
             {
-                // 「找不到」必须是失败。原来这里返回一条 Message="Object not found" 的**正常**响应：
-                // 客户端看到的是 isError=false + 一张空成员表，模型据此断定「这个对象没有任何成员/属性」，
-                // 而真相是路径写错了。反射桥恰恰是**用来猜路径**的工具，猜错时它必须响，
-                // 否则每一次猜错都被记成一条「已确认为空」的事实，越猜越偏。
+                // "Not found" must fail explicitly so callers probing paths don't mistake a wrong path for an empty object.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"{objectKind} '{objectPath}' not found. Resolve the exact path first "
                     + "(GetProjectTree / GetDeviceItemTree / GetSoftwareTree / GetBlocksWithHierarchy); "
@@ -2002,10 +1963,7 @@ namespace TiaMcpServer.Siemens
             var o = ResolveObject(objectKind, objectPath, softwarePath);
             if (o == null)
             {
-                // 「找不到」必须是失败。原来这里返回一条 Message="Object not found" 的**正常**响应：
-                // 客户端看到的是 isError=false + 一张空成员表，模型据此断定「这个对象没有任何成员/属性」，
-                // 而真相是路径写错了。反射桥恰恰是**用来猜路径**的工具，猜错时它必须响，
-                // 否则每一次猜错都被记成一条「已确认为空」的事实，越猜越偏。
+                // "Not found" must fail explicitly so callers probing paths don't mistake a wrong path for an empty object.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"{objectKind} '{objectPath}' not found. Resolve the exact path first "
                     + "(GetProjectTree / GetDeviceItemTree / GetSoftwareTree / GetBlocksWithHierarchy); "
@@ -2219,10 +2177,7 @@ namespace TiaMcpServer.Siemens
             var o = ResolveObject(objectKind, objectPath, softwarePath);
             if (o == null)
             {
-                // 「找不到」必须是失败。原来这里返回一条 Message="Object not found" 的**正常**响应：
-                // 客户端看到的是 isError=false + 一张空成员表，模型据此断定「这个对象没有任何成员/属性」，
-                // 而真相是路径写错了。反射桥恰恰是**用来猜路径**的工具，猜错时它必须响，
-                // 否则每一次猜错都被记成一条「已确认为空」的事实，越猜越偏。
+                // "Not found" must fail explicitly so callers probing paths don't mistake a wrong path for an empty object.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"{objectKind} '{objectPath}' not found. Resolve the exact path first "
                     + "(GetProjectTree / GetDeviceItemTree / GetSoftwareTree / GetBlocksWithHierarchy); "
@@ -2306,10 +2261,7 @@ namespace TiaMcpServer.Siemens
             var o = ResolveObject(objectKind, objectPath, softwarePath);
             if (o == null)
             {
-                // 「找不到」必须是失败。原来这里返回一条 Message="Object not found" 的**正常**响应：
-                // 客户端看到的是 isError=false + 一张空成员表，模型据此断定「这个对象没有任何成员/属性」，
-                // 而真相是路径写错了。反射桥恰恰是**用来猜路径**的工具，猜错时它必须响，
-                // 否则每一次猜错都被记成一条「已确认为空」的事实，越猜越偏。
+                // "Not found" must fail explicitly so callers probing paths don't mistake a wrong path for an empty object.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"{objectKind} '{objectPath}' not found. Resolve the exact path first "
                     + "(GetProjectTree / GetDeviceItemTree / GetSoftwareTree / GetBlocksWithHierarchy); "
@@ -2367,10 +2319,7 @@ namespace TiaMcpServer.Siemens
             var o = ResolveObject(objectKind, objectPath, softwarePath);
             if (o == null)
             {
-                // 「找不到」必须是失败。原来这里返回一条 Message="Object not found" 的**正常**响应：
-                // 客户端看到的是 isError=false + 一张空成员表，模型据此断定「这个对象没有任何成员/属性」，
-                // 而真相是路径写错了。反射桥恰恰是**用来猜路径**的工具，猜错时它必须响，
-                // 否则每一次猜错都被记成一条「已确认为空」的事实，越猜越偏。
+                // "Not found" must fail explicitly so callers probing paths don't mistake a wrong path for an empty object.
                 throw new PortalException(PortalErrorCode.NotFound,
                     $"{objectKind} '{objectPath}' not found. Resolve the exact path first "
                     + "(GetProjectTree / GetDeviceItemTree / GetSoftwareTree / GetBlocksWithHierarchy); "

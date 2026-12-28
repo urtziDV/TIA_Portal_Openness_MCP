@@ -76,8 +76,8 @@ namespace TiaMcpServer.Tests
             var lateA = JsonRpcResponseRouter.WithId("{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"who\":\"A\"}}", idA);
             check(!b.Route(lateA) && !waitB.IsCompleted, "client A's late response does not answer client B");
 
-            var forwarded = JsonRpcResponseRouter.WithId("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"q\":\"中文\"}}", idB);
-            check(JsonNode.Parse(forwarded)!["id"]!.GetValue<string>() == idB.GetValue<string>() && forwarded.Contains("中文"),
+            var forwarded = JsonRpcResponseRouter.WithId("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"q\":\"Válvula_Principal\"}}", idB);
+            check(JsonNode.Parse(forwarded)!["id"]!.GetValue<string>() == idB.GetValue<string>() && forwarded.Contains("Válvula_Principal"),
                 "the forwarded request carries the bridge id and keeps its payload unescaped");
             var back = JsonRpcResponseRouter.WithId("{\"jsonrpc\":\"2.0\",\"id\":\"x\",\"result\":{}}", JsonValue.Create(5));
             check(JsonNode.Parse(back)!["id"]!.GetValue<int>() == 5, "the caller's own id is restored on the response");
@@ -121,8 +121,8 @@ namespace TiaMcpServer.Tests
 
         private static void RunBodyEncoding(Action<bool, string> check)
         {
-            // MCP 消息体是 UTF-8。缺省 Content-Type 无 charset 时 HttpListener 报的是
-            // Encoding.Default（中文 Windows = GBK），旧的 `?? Encoding.UTF8` 永远不触发。
+            // MCP message bodies are UTF-8. When Content-Type has no charset, HttpListener reports
+            // Encoding.Default (legacy OS code page), so the old `?? Encoding.UTF8` never triggered.
             check(HttpBodyEncoding.Resolve(null).CodePage == 65001, "no Content-Type decodes as UTF-8");
             check(HttpBodyEncoding.Resolve("application/json").CodePage == 65001, "Content-Type without charset decodes as UTF-8");
             check(HttpBodyEncoding.Resolve("application/json; charset=utf-8").CodePage == 65001, "an explicit utf-8 charset is honoured");
@@ -133,15 +133,15 @@ namespace TiaMcpServer.Tests
             check(HttpBodyEncoding.Resolve("application/json; charset=utf-16").CodePage == 1200, "an explicit non-UTF-8 charset is honoured");
             check(HttpBodyEncoding.Resolve("application/json; charset=\"utf-16\"; foo=bar").CodePage == 1200, "a quoted charset followed by another parameter is honoured");
 
-            // 现场故障：组名里的 U+00A0 被按 GBK 解成「聽」，该组下所有块都变成 Block not found。
+            // Field failure: U+00A0 in a group name was decoded as GBK (U+807D), turning every block under it into Block not found.
             string blockPath = "Program blocks/6_\u00A0FunctionBlocks/FB1020_modbustcp_Client";
             string decoded = HttpBodyEncoding.Resolve("application/json").GetString(Encoding.UTF8.GetBytes(blockPath));
             check(decoded == blockPath && decoded.IndexOf('\u807D') < 0,
-                "UTF-8 request bytes keep U+00A0 instead of turning into 聽");
+                "UTF-8 request bytes keep U+00A0 instead of turning into U+807D mojibake");
 
-            string chinese = "程序块/中文组/FB_测试";
-            check(HttpBodyEncoding.Resolve("application/json").GetString(Encoding.UTF8.GetBytes(chinese)) == chinese,
-                "Chinese group/block names survive the request decode");
+            string spanish = "Bloques de programa/Estación_1/FB_Válvula_Principal";
+            check(HttpBodyEncoding.Resolve("application/json").GetString(Encoding.UTF8.GetBytes(spanish)) == spanish,
+                "Non-ASCII UTF-8 group/block names survive the request decode");
         }
     }
 }

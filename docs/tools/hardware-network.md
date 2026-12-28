@@ -2,7 +2,7 @@
 
 Document id: `hardware-network`
 
-这些工具用于把硬件网络配置拆成可组合、可验证的原语。核心原则是：路径必须来自 TIA 读回，写入后必须返回 readback 证据，不根据名字猜 CPU、HMI、接口或属性。
+These tools break hardware and network configuration into composable, verifiable primitives. Core principle: paths must come from TIA readback, writes must return readback evidence, and CPU, HMI, interface, or attribute names must never be guessed.
 
 ## Safe Workflow
 

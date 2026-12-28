@@ -6,8 +6,8 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 发布清单构建器。
-    /// 面向交付/商用前的机器可读索引，记录验证过的能力、报告路径、安全红线和仍需阻断的事项。
+    /// Release manifest builder.
+    /// Machine-readable index for delivery/commercialization recording verified capabilities, report paths, safety redlines, and remaining blockers.
     /// </summary>
     public static class ReleaseManifestBuilder
     {

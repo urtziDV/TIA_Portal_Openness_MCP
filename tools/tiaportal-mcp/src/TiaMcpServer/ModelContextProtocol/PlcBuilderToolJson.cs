@@ -7,8 +7,8 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// PLC Builder MCP 工具的 JSON 适配层。
-    /// 这里集中做字段校验和错误定位，避免工具层继续堆散乱解析逻辑。
+    /// JSON adapter layer for PLC Builder MCP tools.
+    /// Centralizes field validation and error location instead of scattering parsing logic across tools.
     /// </summary>
     internal static class PlcBuilderToolJson
     {
@@ -150,7 +150,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
             var nets = ReadArray(root, "networks", "$.networks");
             if (nets.Count == 0)
-                throw new ArgumentException("LAD FC 至少需要 1 个 networks[] 元素");
+                throw new ArgumentException("LAD FC requires at least 1 networks[] element");
 
             var built = new System.Collections.Generic.List<PlcLadFcBlockXmlComposer.LadNetwork>();
             for (var i = 0; i < nets.Count; i++)
@@ -158,10 +158,10 @@ namespace TiaMcpServer.ModelContextProtocol
                 var n = AsObject(nets[i], "$.networks[" + i + "]");
                 var netTitle = ReadOptionalString(n, "titleZhCn", "title");
                 var netComment = ReadOptionalString(n, "commentZhCn", "comment");
-                // 每个 network 是一个 FC 调用：用 FlgNetCallXmlBuilder
+                // Each network is an FC call built with FlgNetCallXmlBuilder
                 var callJson = n["callJson"] as JsonObject ?? n["call"] as JsonObject;
                 if (callJson == null)
-                    throw new ArgumentException("$.networks[" + i + "] 缺少 callJson 对象");
+                    throw new ArgumentException("$.networks[" + i + "] is missing callJson object");
                 var callName = ReadString(callJson, "$.networks[" + i + "].callJson.callName", "callName", "name");
                 var parametersArray = callJson["parameters"] as JsonArray;
                 var parameters = parametersArray == null
@@ -273,7 +273,7 @@ namespace TiaMcpServer.ModelContextProtocol
                         builder.LocalVariable(ReadString(op, "$.operations[" + i + "].name", "name"));
                         break;
                     case "symbol":
-                        // 智能识别 scope："x" 全局 / x 局部
+                        // Auto-detect scope: "x" global / x local
                         if (indent > 0) builder.Blank(indent);
                         builder.Symbol(ReadString(op, "$.operations[" + i + "].name", "name"));
                         break;
@@ -282,12 +282,12 @@ namespace TiaMcpServer.ModelContextProtocol
                         builder.LiteralConstant(ReadString(op, "$.operations[" + i + "].value", "value", "literalValue"));
                         break;
                     case "line":
-                        // 自由表达式行：items[] 数组，每项可为：
-                        //   {sym:"name"}     局部 / 引号则全局，由 Symbol() 智能识别
-                        //   {token:"AND"}    关键字 / 运算符 token（前后自动加 Blank，除 ( ) , ; ）
-                        //   {lit:"FALSE"}    字面常量
-                        //   {raw:"("}        裸 token（不自动加 Blank）
-                        // 末尾自动追加 ; + newline（除非最后一项已是 ; 或 raw=";"）
+                        // Free-form expression line: items[] entries may be:
+                        //   {sym:"name"}     local / quoted = global, resolved by Symbol()
+                        //   {token:"AND"}    keyword / operator token (auto Blank padding except around ( ) , ; )
+                        //   {lit:"FALSE"}    literal constant
+                        //   {raw:"("}        raw token (no auto Blank)
+                        // Automatically appends ; + newline unless the last item is already ; or raw=";"
                         if (indent > 0) builder.Blank(indent);
                         EmitLine(builder, op, i);
                         break;
@@ -299,17 +299,17 @@ namespace TiaMcpServer.ModelContextProtocol
             return builder;
         }
 
-        // SCL 自由表达式行：items[] 解析 + 自动 Blank（紧贴标点除外）
+        // SCL free-form expression line: items[] parsing + auto Blank (except adjacent punctuation)
         private static void EmitLine(StructuredTextXmlBuilder builder, JsonObject lineOp, int opIndex)
         {
             var items = lineOp["items"] as JsonArray
-                ?? throw new ArgumentException("$.operations[" + opIndex + "].items 缺失");
+                ?? throw new ArgumentException("$.operations[" + opIndex + "].items is missing");
             string? lastTokenText = null;
             for (var k = 0; k < items.Count; k++)
             {
                 var item = items[k] as JsonObject
-                    ?? throw new ArgumentException("$.operations[" + opIndex + "].items[" + k + "] 必须是对象");
-                bool tightBefore = false; // 当前项前是否需要紧贴（如 ) ; , ）
+                    ?? throw new ArgumentException("$.operations[" + opIndex + "].items[" + k + "] must be an object");
+                bool tightBefore = false; // Whether to omit leading space before this item (e.g. ) ; , )
 
                 if (item["sym"] is JsonNode symN)
                 {
@@ -333,15 +333,15 @@ namespace TiaMcpServer.ModelContextProtocol
                 }
                 else if (item["raw"] is JsonNode rawN)
                 {
-                    builder.Token(rawN.ToString()); // 不自动加 Blank
+                    builder.Token(rawN.ToString()); // No auto Blank
                     lastTokenText = rawN.ToString();
                 }
                 else
                 {
-                    throw new ArgumentException("$.operations[" + opIndex + "].items[" + k + "] 需要 sym / token / lit / raw 之一");
+                    throw new ArgumentException("$.operations[" + opIndex + "].items[" + k + "] requires one of sym / token / lit / raw");
                 }
             }
-            // 末尾若不是 ; 则补 ;
+            // Append trailing ; if absent
             if (lastTokenText != ";")
                 builder.Token(";");
             builder.NewLine();
@@ -420,7 +420,7 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 try
                 {
-                    // StructuredText inner XML 是供 Block Composer 嵌入的片段，允许多个同级节点。
+                    // StructuredText inner XML is a fragment embedded by Block Composer; multiple sibling nodes are allowed.
                     XDocument.Parse("<Fragment>" + xml + "</Fragment>");
                 }
                 catch
@@ -441,8 +441,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["summary"] = summary,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线 XML 生成：不连接 TIA Portal，不打开项目，不导入 PLC 对象。",
-                    ["write"] = "本工具只返回 XML 字符串，不写工程、不写交付包。"
+                    ["tia"] = "Offline XML generation: does not connect to TIA Portal, open projects, or import PLC objects.",
+                    ["write"] = "This tool returns XML text only; it does not write projects or delivery packages."
                 }
             };
         }

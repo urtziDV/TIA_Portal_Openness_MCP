@@ -4,13 +4,16 @@ using System.Collections.Generic;
 namespace TiaMcpServer.Siemens
 {
     /// <summary>
-    /// ConnectPortal 的失败文案：把「附加已开博途」那一段的经过带进最终报错（issue #51）。
+    /// Failure message formatting for ConnectPortal: carries the history of the "attach to running
+    /// TIA Portal" phase into the final error (issue #51).
     ///
-    /// ConnectPortal 先逐个附加正在运行的博途，全都附加不上才新起一个实例。原来新起那一步
-    /// 失败时只报它自己的异常（栈里是 TiaPortal..ctor），前面每个进程为什么附加不上只进了日志 ——
-    /// 用户看到的是「新起实例失败」，于是以为引擎根本没走 GetProcesses → Attach。
+    /// ConnectPortal first tries to attach to each running TIA Portal process one by one, and only
+    /// launches a new instance if all attach attempts fail. Previously, when launching a new instance
+    /// failed, only its own exception (stack trace in TiaPortal..ctor) was reported, while the reason
+    /// each running process failed to attach only went to logs — users saw "failed to start new
+    /// instance" and assumed the engine never executed GetProcesses -> Attach.
     ///
-    /// 独立成零依赖文件，是为了能在离线自检套件里被喂输入。
+    /// Kept as a standalone zero-dependency file so it can be unit-tested offline.
     /// </summary>
     internal static class ConnectFailureText
     {

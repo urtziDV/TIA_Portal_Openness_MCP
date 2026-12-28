@@ -6,23 +6,23 @@
 $ErrorActionPreference = 'Stop'
 $TaskName = 'TiaVciWatch'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-# 必须用 pythonw.exe：python.exe 是控制台程序，计划任务每次触发都会在用户桌面闪一个黑窗。
+# Must use pythonw.exe: python.exe is a console binary and flashes a black window on every scheduled run.
 $py = (Get-Command pythonw -ErrorAction SilentlyContinue).Source
 if (-not $py) { $py = (Get-Command python).Source -replace 'python\.exe$','pythonw.exe' }
-if (-not (Test-Path $py)) { throw "找不到 pythonw.exe（$py）" }
+if (-not (Test-Path $py)) { throw "pythonw.exe not found ($py)" }
 $script = Join-Path $here 'watch.py'
 
 if ($Remove) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-    "已删除计划任务 $TaskName"
+    "Removed scheduled task $TaskName"
     return
 }
 
-if (-not (Test-Path $script)) { throw "找不到 $script" }
+if (-not (Test-Path $script)) { throw "Not found: $script" }
 
-# 只在当前用户登录时跑：看门狗要附着到工程师自己开着的博途，跑在别的会话里没有意义。
-# 注意：-RepetitionInterval 必须配 -RepetitionDuration，否则 Windows PowerShell 5.1 会
-# 报 ParameterArgumentValidationError（踩过）。用 10 年当"永久"。
+# Run only while the current user is logged on: attaching to the engineer's open TIA Portal GUI requires their session.
+# Note: -RepetitionInterval requires -RepetitionDuration in Windows PowerShell 5.1 (otherwise ParameterArgumentValidationError).
+# Use 10 years (3650 days) as effectively indefinite.
 $action  = New-ScheduledTaskAction -Execute $py -Argument ('"{0}"' -f $script) -WorkingDirectory $here
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
            -RepetitionInterval (New-TimeSpan -Minutes $IntervalMinutes) `
@@ -32,9 +32,9 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
             -MultipleInstances IgnoreNew -Priority 7
 
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings `
-    -Description "博途程序变更自动导出+git提交（只读附着，绝不打开工程、绝不写工程）" -Force | Out-Null
+    -Description "Auto-export TIA Portal program changes and commit to git (read-only attach; never opens or writes to projects)" -Force | Out-Null
 
-"已注册计划任务 $TaskName，每 $IntervalMinutes 分钟一轮。"
-"查看：Get-ScheduledTask $TaskName | Get-ScheduledTaskInfo"
-"暂停：Disable-ScheduledTask $TaskName    恢复：Enable-ScheduledTask $TaskName"
-"卸载：.\register-task.ps1 -Remove"
+"Registered scheduled task $TaskName (every $IntervalMinutes minutes)."
+"Inspect:   Get-ScheduledTask $TaskName | Get-ScheduledTaskInfo"
+"Pause:     Disable-ScheduledTask $TaskName    Resume: Enable-ScheduledTask $TaskName"
+"Uninstall: .\register-task.ps1 -Remove"

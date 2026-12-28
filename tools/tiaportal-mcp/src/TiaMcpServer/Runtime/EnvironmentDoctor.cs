@@ -1,28 +1,22 @@
 using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using TiaMcpServer.I18n;
 
 namespace TiaMcpServer.Runtime
 {
     /// <summary>
-    /// The environment checks behind both `tia doctor` (CLI) and the Doctor MCP tool.
+    /// Shared environment checks behind both `tia doctor` (CLI) and the Doctor MCP tool.
     ///
-    /// It lives in one place because the two used to be written separately and had drifted: each
-    /// only asked the registry whether TIA existed, checked the Openness group, and stopped. The
-    /// three failures that actually strand a first-time user on a fresh machine were checked by
-    /// neither:
-    ///   * Openness was never installed, so Siemens.Engineering cannot be resolved (the registry
-    ///     still says TIA is there, so both doctors reported OK and the engine died on first call);
-    ///   * the delivery was unzipped straight from a download, so Windows marked every DLL with a
-    ///     zone identifier and .NET refuses to load them;
-    ///   * .NET Framework 4.8 is missing, which is prerequisite #1 in the README.
+    /// Covers the failures that strand users on a fresh machine:
+    ///   * Openness was never installed, so Siemens.Engineering cannot be resolved;
+    ///   * downloaded files carry a Windows Zone.Identifier (MOTW) and .NET refuses to load them;
+    ///   * .NET Framework 4.8 is missing.
     ///
-    /// Each check carries both languages: the CLI is invoked from Chinese .bat files by Chinese
-    /// engineers, while the MCP tool's output is consumed by a model alongside English tool text.
+    /// Each check carries English and Spanish text, driven by <see cref="Loc"/>.
     /// </summary>
     public static class EnvironmentDoctor
     {
@@ -32,17 +26,16 @@ namespace TiaMcpServer.Runtime
             public bool Ok;
             /// <summary>Informational checks never gate readiness.</summary>
             public bool Gating = true;
-            public string NameEn = "", NameZh = "";
-            public string DetailEn = "", DetailZh = "";
-            public string? FixEn, FixZh;
+            public string NameEn = "", NameEs = "";
+            public string DetailEn = "", DetailEs = "";
+            public string? FixEn, FixEs;
 
-            public string Name(bool zh) => zh ? NameZh : NameEn;
-            public string Detail(bool zh) => zh ? DetailZh : DetailEn;
-            public string? Fix(bool zh) => zh ? FixZh : FixEn;
+            public string Name(bool es) => es ? NameEs : NameEn;
+            public string Detail(bool es) => es ? DetailEs : DetailEn;
+            public string? Fix(bool es) => es ? FixEs : FixEn;
         }
 
-        public static bool PreferChinese =>
-            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
+        public static bool PreferSpanish => Loc.IsSpanish;
 
         /// <summary>The supported TIA majors. Messages must not promise more than the product delivers.</summary>
         private const string SupportedVersions = "V20 / V21";
@@ -68,11 +61,11 @@ namespace TiaMcpServer.Runtime
                 Id = "tia-install",
                 Ok = ok,
                 NameEn = "TIA Portal installation",
-                NameZh = "TIA Portal 安装",
+                NameEs = "Instalación de TIA Portal",
                 DetailEn = ok ? $"detected V{detected}" : "no TIA Portal detected (registry / TiaPortalLocation / default folder)",
-                DetailZh = ok ? $"检测到 V{detected}" : "未检测到 TIA Portal（注册表 / TiaPortalLocation 环境变量 / 默认安装目录都查过了）",
-                FixEn = ok ? null : $"Install TIA Portal {SupportedVersions} including the Openness option, or set the TiaPortalLocation environment variable to the install folder (e.g. D:\\TIA21\\Portal V21).",
-                FixZh = ok ? null : $"安装 TIA Portal {SupportedVersions}（安装时要勾选 Openness 组件），或把用户环境变量 TiaPortalLocation 指向安装根目录（例如 D:\\TIA21\\Portal V21）。",
+                DetailEs = ok ? $"detectado V{detected}" : "no se detectó TIA Portal (registro / TiaPortalLocation / ruta predeterminada)",
+                FixEn = ok ? null : $"Install TIA Portal {SupportedVersions} including the Openness option, or set the TiaPortalLocation environment variable to the install folder (e.g. C:\\Program Files\\Siemens\\Automation\\Portal V21).",
+                FixEs = ok ? null : $"Instala TIA Portal {SupportedVersions} incluyendo el componente Openness, o define la variable de entorno TiaPortalLocation apuntando a la carpeta de instalación (p. ej. C:\\Program Files\\Siemens\\Automation\\Portal V21).",
             };
         }
 
@@ -84,11 +77,11 @@ namespace TiaMcpServer.Runtime
                 Id = "openness-dll",
                 Ok = probe.Ok,
                 NameEn = "Openness API assemblies",
-                NameZh = "Openness 编程接口 DLL",
+                NameEs = "Ensamblados de la API Openness",
                 DetailEn = probe.Ok ? "resolvable: " + probe.ResolvedDll : (probe.Problem ?? "not resolvable"),
-                DetailZh = probe.Ok ? "可解析：" + probe.ResolvedDll : ("无法解析——" + (probe.Problem ?? "原因未知")),
+                DetailEs = probe.Ok ? "resuelto: " + probe.ResolvedDll : ("no resoluble — " + (probe.Problem ?? "causa desconocida")),
                 FixEn = probe.Ok ? null : "TIA can be installed without Openness. Re-run the TIA Portal setup and add the 'Openness' component, then confirm Siemens.Engineering.dll (V20) or Siemens.Engineering.Base.dll (V21) exists under <install>\\PublicAPI\\V<version>\\.",
-                FixZh = probe.Ok ? null : "装了 TIA 不等于装了 Openness。重新运行 TIA Portal 安装程序补装『Openness』组件，然后确认 <安装目录>\\PublicAPI\\V<版本>\\ 下存在 Siemens.Engineering.dll（V20）或 Siemens.Engineering.Base.dll（V21）。",
+                FixEs = probe.Ok ? null : "TIA Portal puede instalarse sin Openness. Vuelve a ejecutar el instalador para añadir el componente 'Openness' y confirma que existe Siemens.Engineering.dll (V20) o Siemens.Engineering.Base.dll (V21) en <instalación>\\PublicAPI\\V<versión>\\.",
             };
         }
 
@@ -101,11 +94,11 @@ namespace TiaMcpServer.Runtime
                 Id = "engine-version",
                 Ok = ok,
                 NameEn = "Engine exe / TIA version",
-                NameZh = "引擎 exe 与 TIA 版本匹配",
+                NameEs = "Versión del motor / TIA Portal",
                 DetailEn = $"exe built for V{compiled}" + (detected != null ? $", machine has V{detected}" : ", machine version unknown"),
-                DetailZh = $"该 exe 为 V{compiled} 构建" + (detected != null ? $"，本机装的是 V{detected}" : "，本机版本未知"),
-                FixEn = ok || detected == null ? null : $"Use runtime\\v{detected}\\TiaMcpServer.exe from the delivery (both versions ship), or keep this one and pass --tia-major-version {compiled}.",
-                FixZh = ok || detected == null ? null : $"改用交付包里的 runtime\\v{detected}\\TiaMcpServer.exe（两个版本都随包提供），或继续用当前这个并加参数 --tia-major-version {compiled}。",
+                DetailEs = $"ejecutable compilado para V{compiled}" + (detected != null ? $", el equipo tiene V{detected}" : ", versión del equipo desconocida"),
+                FixEn = ok || detected == null ? null : $"Build the matching engine from source with: scripts\\Build-Server.ps1 -TiaVersion {detected}, or pass --tia-major-version {compiled}.",
+                FixEs = ok || detected == null ? null : $"Compila el motor correspondiente desde el código fuente con: scripts\\Build-Server.ps1 -TiaVersion {detected}, o pasa --tia-major-version {compiled}.",
             };
         }
 
@@ -127,18 +120,17 @@ namespace TiaMcpServer.Runtime
                 Id = "dotnet48",
                 Ok = ok,
                 NameEn = ".NET Framework 4.8",
-                NameZh = ".NET Framework 4.8",
+                NameEs = ".NET Framework 4.8",
                 DetailEn = ok ? $"present (release {release})" : (release > 0 ? $"too old (release {release}, need >= 528040)" : "not detected"),
-                DetailZh = ok ? $"已安装（release {release}）" : (release > 0 ? $"版本过低（release {release}，需要 >= 528040）" : "未检测到"),
+                DetailEs = ok ? $"presente (release {release})" : (release > 0 ? $"demasiado antiguo (release {release}, se requiere >= 528040)" : "no detectado"),
                 FixEn = ok ? null : "Install the .NET Framework 4.8 runtime (Windows 10 1903+ and Windows 11 ship it built in).",
-                FixZh = ok ? null : "安装 .NET Framework 4.8 运行时（Windows 10 1903 及以上、Windows 11 自带）。",
+                FixEs = ok ? null : "Instala el runtime de .NET Framework 4.8 (incluido en Windows 10 1903+ y Windows 11).",
             };
         }
 
         /// <summary>
-        /// Windows tags every file extracted from a downloaded .zip with a Zone.Identifier stream;
-        /// .NET then refuses to load the assemblies and the engine fails in ways that look nothing
-        /// like "your download is blocked".
+        /// Windows tags files extracted from a downloaded .zip with a Zone.Identifier stream;
+        /// .NET then refuses to load those assemblies.
         /// </summary>
         private static Check FilesNotBlocked()
         {
@@ -165,11 +157,11 @@ namespace TiaMcpServer.Runtime
                 Id = "motw",
                 Ok = ok,
                 NameEn = "Files not blocked by Windows (MOTW)",
-                NameZh = "文件未被 Windows 标记为网络来源 (MOTW)",
+                NameEs = "Archivos no bloqueados por Windows (MOTW)",
                 DetailEn = ok ? "no zone identifier on the engine files" : $"blocked files present: {list}{(blocked.Count >= 5 ? ", ..." : "")}",
-                DetailZh = ok ? "引擎目录下的文件没有网络来源标记" : $"存在被阻止的文件：{list}{(blocked.Count >= 5 ? " …" : "")}",
-                FixEn = ok ? null : $"Unblock the delivery folder in PowerShell:  Get-ChildItem -Recurse '{dir}' | Unblock-File",
-                FixZh = ok ? null : $"用 PowerShell 解除阻止：  Get-ChildItem -Recurse '{dir}' | Unblock-File",
+                DetailEs = ok ? "sin identificador de zona en los archivos del motor" : $"archivos bloqueados detectados: {list}{(blocked.Count >= 5 ? ", ..." : "")}",
+                FixEn = ok ? null : $"Unblock the folder in PowerShell:  Get-ChildItem -Recurse '{dir}' | Unblock-File",
+                FixEs = ok ? null : $"Desbloquea la carpeta en PowerShell:  Get-ChildItem -Recurse '{dir}' | Unblock-File",
             };
         }
 
@@ -182,9 +174,8 @@ namespace TiaMcpServer.Runtime
         private static extern bool CloseHandle(IntPtr hObject);
 
         /// <summary>
-        /// Alternate data streams have to be opened through the Win32 API: File.Exists() on an
-        /// "file.dll:Zone.Identifier" path returns false even when the stream is right there, so a
-        /// check written with it silently never fires.
+        /// Alternate data streams must be opened through the Win32 API: File.Exists() on a
+        /// "file.dll:Zone.Identifier" path returns false even when the stream exists.
         /// </summary>
         private static bool HasZoneIdentifier(string path)
         {

@@ -7,8 +7,8 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 发布诊断报告构建器。
-    /// 将离线总验收 JSON 汇总成便于交付、排障和商用验收的报告索引。
+    /// Release diagnostic report builder.
+    /// Summarizes the offline master acceptance JSON into a report index for delivery, troubleshooting, and commercial acceptance.
     /// </summary>
     public static class ReleaseDiagnosticReportBuilder
     {
@@ -44,11 +44,11 @@ namespace TiaMcpServer.ModelContextProtocol
                 },
                 ["safetyRedlines"] = new JsonArray
                 {
-                    "在线监视只能读当前状态，禁止通过监控表在线修改对象。",
-                    "不暴露、不生成、不执行强制表/Force 相关能力。",
-                    "HMI 绑定必须来自真实 PLC tag 或 DB 成员，禁止凭空绑定 M 点。",
-                    "高风险写入必须经过范围校验、操作员确认、权限校验、SyntaxCheck 和读回。",
-                    "交付包未获得明确许可前不自动修改。"
+                    "Online monitoring may only read current values; modifying objects via watch tables online is forbidden.",
+                    "Do not expose, generate, or execute force table / Force capabilities.",
+                    "HMI bindings must come from real PLC tags or DB members; never invent M bits.",
+                    "High-risk writes require range validation, operator confirmation, permission checks, SyntaxCheck, and readback.",
+                    "Do not automatically modify the delivery package without explicit approval."
                 },
                 ["reportIndex"] = reportIndex,
                 ["failedItems"] = failedItems,
@@ -171,21 +171,21 @@ namespace TiaMcpServer.ModelContextProtocol
             var result = new JsonArray();
             if (failedItems.Count > 0)
             {
-                result.Add("先处理 failedItems 中的失败项；禁止把失败总套件作为可发布版本。");
+                result.Add("Fix failures in failedItems first; never ship a failing master suite as releasable.");
             }
             if ((observations["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Any(x => x["id"]?.ToString() == "hmi-plc-sync" && x["blocking"]?.GetValue<bool>() == true))
             {
-                result.Add("补齐 HMI 模板到真实 PLC tag/DB 成员的显式映射，再重新运行 PLC 同步预检。");
+                result.Add("Complete explicit HMI-template-to-real-PLC-tag/DB-member mappings, then re-run PLC sync precheck.");
             }
             if ((observations["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Any(x => x["id"]?.ToString() == "hmi-action-api-discovery" && x["blocking"]?.GetValue<bool>() == true))
             {
-                result.Add("用临时 TIA V21 工程发现并读回 WinCC Unified 导航/弹窗事件 API，再解除相关配方阻断。");
+                result.Add("Discover and read back WinCC Unified navigation/popup event APIs on a temporary TIA V21 project before unblocking those recipes.");
             }
             if (failedItems.Count == 0)
             {
-                result.Add("离线发布套件已通过；下一阶段应执行临时 TIA 工程导入、读回、SyntaxCheck/编译诊断验证。");
+                result.Add("Offline release suite passed; next run temporary TIA project import, readback, and SyntaxCheck/compile diagnostics.");
             }
-            result.Add("保持在线监视只读红线；任何写 PLC 功能必须另走双闸门和审计日志。");
+            result.Add("Maintain the online read-only redline; any PLC-write feature requires dual gates and audit logging.");
             return result;
         }
 

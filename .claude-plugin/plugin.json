@@ -2,8 +2,9 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "tia-portal-openness-mcp",
   "version": "2.7.13",
-  "description": "Siemens TIA Portal (博途) Openness automation via the TiaMcpServer MCP — project/PLC/HMI scaffolding, SCL/LAD authoring, compile, download, online read. Bundles the V21 server for one-command install.",
-  "author": { "name": "bulaofen" },
+  "description": "Siemens TIA Portal Openness automation via the TiaMcpServer MCP — project/PLC/HMI scaffolding, SCL/LAD authoring, compile, download, online read. Safe read-only by default.",
+  "author": { "name": "urtziDV", "url": "https://github.com/urtziDV/TIA_Portal_Openness_MCP" },
+  "repository": "https://github.com/urtziDV/TIA_Portal_Openness_MCP",
   "keywords": ["siemens", "tia-portal", "tia-openness", "plc", "hmi", "scl", "s7", "automation", "mcp"],
   "skills": "./tools/tiaportal-mcp",
   "mcpServers": {

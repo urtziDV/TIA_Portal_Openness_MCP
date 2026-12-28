@@ -30,7 +30,7 @@ namespace TiaMcpServer.Tests
             foreach (var del in new[] { "DeletePlcBlock", "DeletePlcType", "DeletePlcTagTable", "DeletePlcExternalSource",
                                          "DeletePlcTag", "DeletePlcWatchTable", "DeleteDevice" })
                 Pin(del, s => s.Destructive && s.DirectOnly && !s.Idempotent, "destructive, direct-only");
-            // 日常编辑工具：读的只读，写的不是只读、也不要求本名调用。
+            // Everyday edit tools: reads are read-only; writes are not read-only and stay callable through CallTool.
             Pin("GetPlcTags", s => s.ReadOnly && !s.Destructive, "read-only");
             foreach (var w in new[] { "SetPlcTag", "CreatePlcTagTable", "CreatePlcWatchTable", "CreateInstanceDB", "RenamePlcObject", "CompileHardware", "ArchiveProject" })
                 Pin(w, s => !s.ReadOnly && !s.DirectOnly && s.TouchesPortal, "writes, but callable through CallTool");

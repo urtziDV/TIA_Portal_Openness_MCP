@@ -1,20 +1,20 @@
-"""给每个只读工具喂一条**不存在的路径**，凡是「返回成功」的都列为嫌疑。
+"""Feed every read-only tool a NON-EXISTENT path and flag any that report success.
 
-盯的是这一类缺陷：**路径写错却报成功**。
-它比崩溃危险得多 —— 调用方（尤其是模型）拿到 isError=false + 一张空清单，
-会把「我路径写错了」记成「这个 PLC 里确实没有这种东西」，然后据此继续往下走：
-去重建已经存在的块、去汇报一个不存在的结论。错误在这里不会停，只会被放大。
+Targets the defect class: **wrong path reported as success**.
+This is more dangerous than a crash — a caller (especially a model) receiving isError=false
+plus an empty list records "this PLC has nothing of that kind" instead of "my path was wrong",
+then acts on that false belief (recreating existing blocks, reporting incorrect conclusions).
 
-这条检查**离线跑不了**：要判断「路径不存在时的反应」，就得有一个真的项目。
-所以它不在 offline-checks 里，是发版前的手工闸门。
+This check **cannot run offline**: verifying how tools react to a missing path requires a real
+TIA Portal project. It is therefore a manual pre-release gate rather than part of offline-checks.
 
-用法：
-    python scripts/Sweep-WrongPathHonesty.py <项目.ap21> [引擎.exe]
+Usage:
+    python scripts/Sweep-WrongPathHonesty.py <project.ap21> [TiaMcpServer.exe]
 
-退出码：有嫌疑 = 1，全部正确报错 = 0。
+Exit code: suspects found = 1, all properly errored = 0.
 
-嫌疑不等于缺陷 —— 有些工具「找不到」时返回一个带 ok=false 的结构体也是自洽的。
-但每一条都必须**被看过并有意保留**，而不是没人注意到。
+A suspect is not automatically a bug — returning a structured object with ok=false can also be
+consistent. Every suspect must be reviewed and intentionally kept rather than overlooked.
 """
 
 import json
@@ -34,8 +34,8 @@ PROJECT = str(pathlib.Path(sys.argv[1]).resolve())
 EXE = str(pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2
           else ROOT / "runtime" / "v21" / "TiaMcpServer.exe")
 
-# 只调只读工具：前缀白名单 + 关键词黑名单双重过滤。
-# 宁可漏掉几个也不能误调写操作 —— 这个脚本是拿真项目跑的。
+# Call read-only tools only: prefix allowlist + keyword denylist double filter.
+# Better to skip a few read tools than accidentally invoke a write against a real project.
 READ_PREFIX = ("Get", "List", "Describe", "Find", "Probe", "Validate", "Check",
                "Read", "Search", "Analyze", "Preflight", "Inspect", "Diagnose")
 DENY = re.compile(r"Set|Write|Delete|Create|Add|Plug|Import|Export|Compile|Download|"
@@ -43,7 +43,7 @@ DENY = re.compile(r"Set|Write|Delete|Create|Add|Plug|Import|Export|Compile|Downl
                   r"Build|Generate|Ensure|Attach|Detach|Go(Online|Offline)|Start|Stop|"
                   r"Apply|Repair|Fix|Rename|Move|Copy|Reset|Run", re.I)
 
-# 故意写错的路径。带 _zzz 后缀是为了不可能和真实对象重名。
+# Deliberately non-existent paths with _zzz suffix to avoid colliding with real objects.
 BOGUS = {
     "softwarePath": "NoSuchPlc_zzz",
     "plcSoftwarePath": "NoSuchPlc_zzz",
@@ -114,14 +114,14 @@ tools = engine.request("tools/list")["result"]["tools"]
 engine.call("Connect", {})
 failed, opened = engine.call("OpenProject", {"path": PROJECT}, 900)
 if failed:
-    print("打不开项目：" + opened[:400])
+    print("Failed to open project: " + opened[:400])
     sys.exit(2)
 
-# 反向哨兵：正确的路径必须照旧成功。少了这条，「所有工具一律报错」的坏实现
-# 也能让这个脚本满分通过 —— 那时它测的就不是诚实，而是「有没有全坏」。
+# Reverse sentinel: a valid call must still succeed. Without this, a broken server that
+# errors on every request would pass this sweep with a false green score.
 sentinel_failed, sentinel_out = engine.call("GetDevices", {})
 if sentinel_failed:
-    print("[哨兵失败] 正确输入的 GetDevices 都不成功，本次结果不可信：" + sentinel_out[:300])
+    print("[Sentinel failed] GetDevices failed on valid input; results are not trustworthy: " + sentinel_out[:300])
     engine.close()
     sys.exit(2)
 
@@ -132,7 +132,7 @@ for tool in tools:
         continue
     required = (tool.get("inputSchema") or {}).get("required") or []
     if not any(r in PATH_ARGS for r in required):
-        continue          # 没有路径类必填参的工具，谈不上「路径写错」
+        continue          # Skip tools without a required path argument
     args, missing = {}, []
     for r in required:
         if r in BOGUS:
@@ -155,17 +155,17 @@ for tool in tools:
 engine.call("CloseProject", {})
 engine.close()
 
-print("\n========= 喂错路径的反应 =========")
-print("明确报错 %d  |  返回成功（嫌疑）%d  |  缺必填参跳过 %d"
+print("\n========= Wrong-path response summary =========")
+print("Explicit error: %d  |  Returned success (suspect): %d  |  Skipped (missing required args): %d"
       % (len(honest), len(suspects), len(skipped)))
 if suspects:
-    print("\n---- 嫌疑：路径不存在却返回成功 ----")
+    print("\n---- Suspects: non-existent path returned success ----")
     for name, args, body in suspects:
         print("  %s %s" % (name, json.dumps(args, ensure_ascii=False)))
         print("      -> %s" % body.replace("\n", " ")[:260])
 if skipped:
-    print("\n---- 未覆盖（还有别的必填参没法自动编）----")
+    print("\n---- Not covered (additional required args cannot be synthesized) ----")
     for name, missing in skipped:
-        print("  %s  需要: %s" % (name, ", ".join(missing)))
+        print("  %s  requires: %s" % (name, ", ".join(missing)))
 
 sys.exit(1 if suspects else 0)

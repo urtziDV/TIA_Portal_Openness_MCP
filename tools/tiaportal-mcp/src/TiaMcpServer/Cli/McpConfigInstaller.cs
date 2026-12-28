@@ -19,7 +19,7 @@ namespace TiaMcpServer.Cli
     {
         public const string ServerKey = "tia-portal";
 
-        // Keep Chinese path segments human-readable instead of \uXXXX escapes.
+        // Keep Unicode path segments (e.g. Spanish accents) human-readable instead of \uXXXX escapes.
         private static readonly JsonSerializerOptions JsonOpts = new JsonSerializerOptions
         {
             WriteIndented = true,
@@ -58,9 +58,7 @@ namespace TiaMcpServer.Cli
                 new Host("Claude Code",    Path.Combine(userProfile, ".claude.json"),                     HostStyle.McpServers),
                 new Host("Cursor",         Path.Combine(userProfile, ".cursor", "mcp.json"),              HostStyle.McpServers),
                 new Host("VS Code",        Path.Combine(appData, "Code", "User", "mcp.json"),             HostStyle.VsCode),
-                // The commercial GUI's config wizard has written these four for a while; the
-                // engine's own `config` did not — so the zero-install path (just run 配置MCP.bat),
-                // the one meant to have the LOWEST barrier, supported fewer clients than the GUI.
+                // Additional supported AI hosts.
                 new Host("Codex",          Path.Combine(userProfile, ".codex", "config.toml"),            HostStyle.CodexToml),
                 new Host("Gemini CLI",     Path.Combine(userProfile, ".gemini", "settings.json"),         HostStyle.McpServers),
                 new Host("Windsurf",       Path.Combine(userProfile, ".codeium", "windsurf", "mcp_config.json"), HostStyle.McpServers),
@@ -88,27 +86,56 @@ namespace TiaMcpServer.Cli
             return Siemens.EngineRouter.FindSiblingExe(tiaMajorVersion) ?? OwnExePath();
         }
 
-        public static JsonObject BuildServerEntry(string exePath, int tiaMajorVersion, HostStyle style, bool full = false)
+        public static JsonObject BuildServerEntry(
+            string exePath,
+            int tiaMajorVersion,
+            HostStyle style,
+            bool full = false,
+            bool allowWrite = false,
+            bool allowPlcDownload = false,
+            string? lang = null,
+            string? auditLogPath = null)
         {
             var entry = new JsonObject();
             if (style == HostStyle.VsCode) entry["type"] = "stdio";
             entry["command"] = exePath;
-            entry["args"] = new JsonArray("--tia-major-version", tiaMajorVersion.ToString());
-            // The engine defaults to the lite roster on its own, so the normal config
-            // needs no env at all. Only the opt-out is worth writing — and it is an opt-out with
-            // consequences: the full roster exceeds what VS Code/Copilot (128) and Windsurf (100) load.
+            var args = new JsonArray("--tia-major-version", tiaMajorVersion.ToString());
+            if (!string.IsNullOrWhiteSpace(lang))
+            {
+                args.Add("--lang");
+                args.Add(lang!.Trim().ToLowerInvariant());
+            }
+            if (allowWrite) args.Add("--allow-write");
+            if (allowPlcDownload) args.Add("--allow-plc-download");
+            if (!string.IsNullOrWhiteSpace(auditLogPath))
+            {
+                args.Add("--audit-log");
+                args.Add(auditLogPath!.Trim());
+            }
+            entry["args"] = args;
+            // The engine defaults to the lite roster and safe read-only mode on its own.
+            // Only the --full opt-out needs an env entry (full exceeds VS Code/Copilot 128 and Windsurf 100 caps).
             if (full) entry["env"] = new JsonObject { ["TIA_MCP_PROFILE"] = "full" };
             return entry;
         }
 
         /// <summary>Pretty single-server snippet for hosts we don't write automatically.</summary>
-        public static string Snippet(string exePath, int tiaMajorVersion, HostStyle style = HostStyle.McpServers, bool full = false)
+        public static string Snippet(
+            string exePath,
+            int tiaMajorVersion,
+            HostStyle style = HostStyle.McpServers,
+            bool full = false,
+            bool allowWrite = false,
+            bool allowPlcDownload = false,
+            string? lang = null,
+            string? auditLogPath = null)
         {
-            if (style == HostStyle.CodexToml) return CodexTomlSection(exePath, tiaMajorVersion, full);
+            if (style == HostStyle.CodexToml)
+                return CodexTomlSection(exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath);
             string rootKey = style == HostStyle.VsCode ? "servers" : "mcpServers";
             var root = new JsonObject
             {
-                [rootKey] = new JsonObject { [ServerKey] = BuildServerEntry(exePath, tiaMajorVersion, style, full) }
+                [rootKey] = new JsonObject { [ServerKey] = BuildServerEntry(exePath, tiaMajorVersion, style, full, allowWrite, allowPlcDownload, lang, auditLogPath) }
             };
             return root.ToJsonString(JsonOpts);
         }
@@ -117,10 +144,20 @@ namespace TiaMcpServer.Cli
         /// Upserts the tia-portal server into one host config. Returns a human-readable status line.
         /// Throws on hard I/O / parse failure so the caller can report it.
         /// </summary>
-        public static string Apply(string configPath, string exePath, int tiaMajorVersion, HostStyle style = HostStyle.McpServers, bool full = false)
+        public static string Apply(
+            string configPath,
+            string exePath,
+            int tiaMajorVersion,
+            HostStyle style = HostStyle.McpServers,
+            bool full = false,
+            bool allowWrite = false,
+            bool allowPlcDownload = false,
+            string? lang = null,
+            string? auditLogPath = null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(configPath));
-            if (style == HostStyle.CodexToml) return ApplyCodexToml(configPath, exePath, tiaMajorVersion, full);
+            if (style == HostStyle.CodexToml)
+                return ApplyCodexToml(configPath, exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath);
 
             JsonObject root;
             if (File.Exists(configPath))
@@ -144,7 +181,7 @@ namespace TiaMcpServer.Cli
             }
 
             bool existed = servers.ContainsKey(ServerKey);
-            servers[ServerKey] = BuildServerEntry(exePath, tiaMajorVersion, style, full);
+            servers[ServerKey] = BuildServerEntry(exePath, tiaMajorVersion, style, full, allowWrite, allowPlcDownload, lang, auditLogPath);
 
             AtomicWriteAllText(configPath, root.ToJsonString(JsonOpts));
             return (existed ? "updated" : "wrote") + " " + ServerKey + " -> " + configPath;
@@ -191,12 +228,32 @@ namespace TiaMcpServer.Cli
         }
 
         /// <summary>The TOML section Codex needs; standalone so `config --print` can show it too.</summary>
-        private static string CodexTomlSection(string exePath, int tiaMajorVersion, bool full)
+        private static string CodexTomlSection(
+            string exePath,
+            int tiaMajorVersion,
+            bool full,
+            bool allowWrite,
+            bool allowPlcDownload,
+            string? lang,
+            string? auditLogPath)
         {
+            var args = new List<string> { "\"--tia-major-version\"", "\"" + tiaMajorVersion + "\"" };
+            if (!string.IsNullOrWhiteSpace(lang))
+            {
+                args.Add("\"--lang\"");
+                args.Add("\"" + lang!.Trim().ToLowerInvariant() + "\"");
+            }
+            if (allowWrite) args.Add("\"--allow-write\"");
+            if (allowPlcDownload) args.Add("\"--allow-plc-download\"");
+            if (!string.IsNullOrWhiteSpace(auditLogPath))
+            {
+                args.Add("\"--audit-log\"");
+                args.Add(TomlString(auditLogPath!.Trim()));
+            }
             var sb = new StringBuilder();
             sb.AppendLine("[mcp_servers." + ServerKey + "]");
             sb.AppendLine("command = " + TomlString(exePath));
-            sb.AppendLine("args = [\"--tia-major-version\", \"" + tiaMajorVersion + "\"]");
+            sb.AppendLine("args = [" + string.Join(", ", args) + "]");
             // TIA needs far longer to come up than Codex's 10s default; without this Codex kills
             // the server mid-startup and reports it as a crash.
             sb.AppendLine("startup_timeout_sec = 120");
@@ -210,12 +267,18 @@ namespace TiaMcpServer.Cli
         }
 
         /// <summary>
-        /// Codex config is TOML. Rather than take on a TOML dependency, drop our own
-        /// [mcp_servers.tia-portal] section (and its sub-sections) line by line and append a fresh
-        /// one — a [a.b] section is legal anywhere in the file, so everything the user wrote for
-        /// other servers survives untouched.
+        /// Codex config is TOML. Drop our own [mcp_servers.tia-portal] section line by line and
+        /// append a fresh one so everything the user wrote for other servers survives untouched.
         /// </summary>
-        private static string ApplyCodexToml(string configPath, string exePath, int tiaMajorVersion, bool full)
+        private static string ApplyCodexToml(
+            string configPath,
+            string exePath,
+            int tiaMajorVersion,
+            bool full,
+            bool allowWrite,
+            bool allowPlcDownload,
+            string? lang,
+            string? auditLogPath)
         {
             string text = "";
             bool existed = false;
@@ -240,7 +303,7 @@ namespace TiaMcpServer.Cli
 
             var sb = new StringBuilder(text);
             if (sb.Length > 0) { sb.AppendLine(); sb.AppendLine(); }
-            sb.Append(CodexTomlSection(exePath, tiaMajorVersion, full));
+            sb.Append(CodexTomlSection(exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath));
             AtomicWriteAllText(configPath, sb.ToString());
             return (existed ? "updated" : "wrote") + " " + ServerKey + " -> " + configPath;
         }

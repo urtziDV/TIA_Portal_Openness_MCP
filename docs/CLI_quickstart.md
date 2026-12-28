@@ -1,55 +1,55 @@
-# tia 命令行 —— 5 分钟上手
+# `tia` CLI — 5-Minute Quickstart
 
-v2.0 起，交付包里的 **同一个 exe** 既是 MCP 服务，也是命令行 `tia`。
-不需要装 MCP 客户端、不需要会编程：**任意 AI 写一份 spec，你跑一条命令。**
+Starting with v2.0, the **same executable** in the bundle is both the MCP server and the `tia` command-line tool.
+No MCP client or programming required: **any AI writes a spec, and you run one command.**
 
-## 让 `tia` 命令可用（一次性）
+## Make the `tia` Command Available (one-time)
 
-交付包根目录放了现成入口：
+Ready-to-use wrappers sit in the repository/bundle root:
 
-- **`tia.cmd`**（V21）/ **`tia-v20.cmd`**（V20）—— 按你装的 TIA 大版本选一个。
+- **`tia.cmd`** (V21) / **`tia-v20.cmd`** (V20) — pick the one matching your installed TIA major version.
 
-两种用法：
+Two ways to use them:
 
-1. **直接用全名**：在交付包根目录下 `tia gen spec.yaml`（V20 用户 `tia-v20 gen spec.yaml`）。
-2. **加进 PATH 后随处可用**（推荐）：把交付包根目录加入系统环境变量 `PATH`，之后任意目录都能 `tia gen ...`。
+1. **Call directly**: from the root folder, run `tia gen spec.yaml` (or `tia-v20 gen spec.yaml` on V20).
+2. **Add the root folder to `PATH`** (recommended) so you can run `tia gen ...` from any directory.
 
-> 下文一律写 `tia`；V20 用户把它换成 `tia-v20`。两个 `.cmd` 只是把参数透传给引擎 exe
-> （zip 布局 `…\bin\Release\net48\`、`…\bin-v20\…`；git clone 布局 `runtime\v21\`，脚本自动找），退出码原样返回。
-> 不想配也行——直接调那个 exe 全路径效果完全一样。
+> Below we write `tia`; substitute `tia-v20` for V20. Both `.cmd` wrappers simply forward arguments to the engine executable
+> (zip layout `...\bin\Release\net48\`, `...\bin-v20\...`; git clone layout `runtime\v21\` — resolved automatically) and pass the exit code through.
+> You can also invoke the executable directly by full path with the same effect.
 
 ---
 
-## 三种用法，门槛从低到高
+## Three Ways to Use It (from lowest to highest effort)
 
-### 1. 最简单：双击 .bat
-- 把一个 `spec.yaml` 或 `spec.json` **拖到 `scripts\生成工程.bat` 上** → 自动建工程。
-- 想让连接更快：先双击 `scripts\预热.bat`（留着别关），之后每次建工程约 1 秒连上。
+### 1. Simplest: drag & drop onto a `.bat`
+- Drag a `spec.yaml` or `spec.json` onto **`scripts\generate-project.bat`** to generate a project automatically.
+- For faster connection times: double-click **`scripts\prewarm.bat`** first (leave it open); subsequent project runs connect in ~1 second.
 
-### 2. 一条命令
+### 2. One command
 ```
-tia gen  项目.yaml              # 从 spec 建完整工程
-tia gen  项目.yaml --dry-run    # 只离线校验 spec，不连 TIA、不建任何东西
-tia patch 改动.yaml             # 把 spec 增量合并进已有工程（spec 里写 projectPath）
+tia gen  project.yaml            # Build a complete project from a spec
+tia gen  project.yaml --dry-run  # Validate spec offline without connecting to TIA or creating files
+tia patch changes.yaml           # Incrementally merge a spec into an existing project (set projectPath in spec)
 tia compile  D:\proj\X.ap21 --plc PLC_1
 tia describe D:\proj\X.ap21 --plc PLC_1
-tia prewarm                     # 常驻 headless 实例，后续命令 ~1s 连上
-tia doctor                      # 一键体检：TIA 安装/exe 版本匹配/Openness 组/宿主注册（--fix 自动修用户组）
-tia config                      # 一键把 MCP 注册进 Claude Desktop/Claude Code/Cursor/VS Code（--lite=精简 42 工具档）
-tia schema                      # 打印 spec 所有字段说明
+tia prewarm                      # Keep a headless instance warm; subsequent commands connect in ~1s
+tia doctor                       # Health check: TIA install, exe version match, Openness group, host setup (--fix adds group)
+tia config                       # Register MCP into Claude Desktop/Claude Code/Cursor/VS Code (--lite = 42-tool core roster)
+tia schema                       # Print documentation for all spec fields
 ```
-退出码：**0=成功，1=有失败步骤，2=错误**（方便脚本/CI 判读）。
-加 `--json` 输出机器可读结果，方便让 AI 读结果自我纠错。
+Exit codes: **0 = success, 1 = failed step(s), 2 = error** (friendly for scripts/CI).
+Add `--json` for machine-readable output so an AI can inspect errors and self-correct.
 
-### 3. 让 AI 生成 spec
-把 `docs/AI_spec_prompt.md` 里的提示词 + `tia schema` 的输出贴给任意 AI，
-描述你要的工程，AI 产出 `spec.yaml`，再走用法 1 或 2。
+### 3. Let an AI generate the spec
+Paste the prompt from `docs/AI_spec_prompt.md` + the output of `tia schema` into any AI,
+describe the project you want, let the AI produce `spec.yaml`, then run option 1 or 2.
 
 ---
 
-## spec 长什么样
+## What a Spec Looks Like
 
-最小例子（YAML）：
+Minimal example (YAML):
 ```yaml
 projectName: MyLine
 plcName: PLC_1
@@ -57,7 +57,7 @@ plcFamily: S7-1500
 udt:
   - name: UDT_Status
     members:
-      - { name: Active, datatype: Bool, commentZhCn: 运行 }
+      - { name: Active, datatype: Bool, commentZhCn: Running }
 tagTable:
   - tableName: IO
     tags:
@@ -65,26 +65,24 @@ tagTable:
 compile: true
 save: true
 ```
-完整字段见 `tia schema`，现成模板见 `templates/project-blueprints/`（启停、电机，均编译 0 错）。
-这两个模板**开箱即用**——里面引用 `.scl`/`.s7dcl` 的路径写成 `__BUNDLE__\...`，
-`tia` 会自动把 `__BUNDLE__` 解析成交付包根目录，你直接 `tia gen scaffold_spec_motor.json` 即可，
-无需手动替换路径。（拷到别处用同样有效，只要 `tia` 还在交付包里。）
+Run `tia schema` for the full field list, and see `templates/project-blueprints/` for ready-to-use templates (start/stop and motor, both compile with 0 errors).
+Those two templates work **out of the box** — they reference `.scl`/`.s7dcl` paths using `__BUNDLE__\...`,
+which `tia` automatically resolves to the bundle root. Just run `tia gen scaffold_spec_motor.json` with no manual path edits.
+(This works from any working directory as long as `tia` remains in the bundle.)
 
-提示：
-- `tia gen` 从零建；`tia patch` 改已有工程（spec 里加 `projectPath: D:\...\X.ap21`）。
-- HMI 画面 `width/height` 要按面板原生分辨率，否则被裁剪。
-- `hmiTags` 用绝对地址（`%M..`）更容易通过回读校验。
-- JSON 是首选格式（零歧义，AI 生成最稳）；YAML 是给人读写的便利。
+Tips:
+- `tia gen` creates from scratch; `tia patch` modifies an existing project (add `projectPath: D:\...\X.ap21` to the spec).
+- Set HMI screen `width`/`height` to the panel's native resolution to avoid clipping.
+- Use absolute addresses (`%M..`) in `hmiTags` for reliable readback verification.
+- JSON is preferred (unambiguous and most reliable for AI output); YAML is convenient for human editing.
 
 ---
 
-## 常见问题
+## FAQ
 
-- **慢？** 第一次连接冷启动 headless TIA 约 10–28s；先 `tia prewarm` 之后约 1s。再快不了——`CreateProject/AddDevice/Save` 是 Openness 固有耗时。
-- **中文乱码？** 输出已强制 UTF-8；`.scl` 文件请存 UTF-8 BOM。
-- **V20 还是 V21？** 用与你 TIA 大版本匹配的那个 exe（zip 里 `bin\Release`=V21、`bin-v20\Release`=V20；git clone 只带 V21 的 `runtime\v21`）。可加 `--tia-major-version 20|21` 或 `--tia-portal-location <安装根>` 覆盖。
-- **要看 GUI？** 加 `--with-ui` 用完整界面启动（较慢）。
-- **工程路径可以写相对的吗？** 可以——`tia describe/compile/export/import` 和 `tia patch` 的工程路径
-  现在按你当前所在目录解析（v2.0 修复，之前只认 exe 目录会报 `Projects.Open failed`）。
-- **`tia prewarm` 怎么停？** 在它运行的那个窗口按 `Ctrl+C` 即可优雅关闭。若是后台/双击启动的，
-  `tia prewarm --stop` 只会关掉那个 headless TIA 实例，预热**进程本身**需手动结束（任务管理器里的 `TiaMcpServer.exe`）。
+- **Why is it slow?** Cold-starting headless TIA on the first connection takes ~10–28s; after `tia prewarm`, connects take ~1s. `CreateProject`/`AddDevice`/`Save` duration is inherent to Openness.
+- **Garbled non-ASCII characters?** Output is forced to UTF-8; save `.scl` files as UTF-8 with BOM.
+- **V20 or V21?** Use the exe matching your TIA major version (zip: `bin\Release` = V21, `bin-v20\Release` = V20; git clone only includes V21 under `runtime\v21`). Override with `--tia-major-version 20|21` or `--tia-portal-location <install-root>`.
+- **Want to see the GUI?** Add `--with-ui` to launch full TIA Portal UI (slower).
+- **Can project paths be relative?** Yes — `tia describe/compile/export/import` and `tia patch` resolve project paths relative to your current working directory (fixed in v2.0; previously resolved against the exe directory and failed with `Projects.Open failed`).
+- **How do I stop `tia prewarm`?** Press `Ctrl+C` in its console window for a graceful shutdown. If launched via background/double-click, `tia prewarm --stop` only closes the headless TIA instance; terminate the prewarm host process (`TiaMcpServer.exe`) manually in Task Manager.

@@ -1,18 +1,18 @@
 # Project Blueprints
 
-本目录存放完整项目生成蓝图。
+This directory stores complete project generation blueprints.
 
-| 文件 | 用途 |
+| File | Purpose |
 |---|---|
-| `full_plc_hmi_project.json` | 创建 PLC + WinCC Unified 项目的主配方，包含硬件、PLC、HMI、按钮动作、动态化和验收项。 |
+| `full_plc_hmi_project.json` | Master recipe for creating a PLC + WinCC Unified project, covering hardware, PLC, HMI, button actions, dynamizations, and acceptance criteria. |
 
-**自检：** 包根目录运行 `scripts\Validate-Bundle.ps1`，确认 `requiredBundleFiles` 所列路径齐全且 JSON 可解析。
+**Self-check:** Run `scripts\Validate-Bundle.ps1` from the bundle root to confirm all paths listed in `requiredBundleFiles` exist and all JSON parses cleanly.
 
-使用规则：
+Usage rules:
 
-1. 先读取根目录 `README.md`、`tools/tiaportal-mcp/skill/SKILL.md` 和本蓝图。
-2. MCP 第一工具为 `Bootstrap`。
-3. 所有项目路径、软件路径、设备路径都来自 TIA 读回。
-4. PLC 写入先 dryRun，再真实导入。
-5. HMI 先建连接和变量，再建画面，最后绑定动作和动态化。
-6. 项目保存前必须完成编译和关键对象读回。
+1. Read the root `README.md`, `tools/tiaportal-mcp/skill/SKILL.md`, and this blueprint first.
+2. The first MCP tool to call is `Bootstrap`.
+3. All project, software, and device paths must come from TIA readback.
+4. For PLC writes, run dryRun first, then perform the real import.
+5. For HMI, create the connection and tags first, then screens, and finally bind actions and dynamizations.
+6. Compile and read back key objects before saving the project.

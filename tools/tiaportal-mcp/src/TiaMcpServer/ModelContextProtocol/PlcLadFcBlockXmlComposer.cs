@@ -8,14 +8,14 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// LAD FC 块 XML 组合器：把一个或多个 FlgNet/v5 网络包成完整的 LAD FC 块。
-    /// 与 SCL FC 不同，编程语言是 LAD，CompileUnit 的 NetworkSource 内含 FlgNet（非 StructuredText）。
+    /// LAD FC block XML composer: wraps one or more FlgNet/v5 networks into a complete LAD FC block.
+    /// Unlike SCL FC, the programming language is LAD and each CompileUnit NetworkSource contains FlgNet (not StructuredText).
     /// </summary>
     public static class PlcLadFcBlockXmlComposer
     {
         private static readonly XNamespace InterfaceNs = "http://www.siemens.com/automation/Openness/SW/Interface/v5";
 
-        /// <summary>每个网络的描述：FlgNet 元素 + 可选中文标题/注释。</summary>
+        /// <summary>Network descriptor: FlgNet element + optional localized title/comment.</summary>
         public sealed class LadNetwork
         {
             public LadNetwork(XElement flgNet, string titleZhCn = "", string commentZhCn = "")
@@ -39,18 +39,18 @@ namespace TiaMcpServer.ModelContextProtocol
             string blockTitleZhCn = "")
         {
             if (string.IsNullOrWhiteSpace(blockName))
-                throw new ArgumentException("LAD FC 块名称不能为空。", nameof(blockName));
+                throw new ArgumentException("LAD FC block name cannot be empty.", nameof(blockName));
             if (blockNumber <= 0)
-                throw new ArgumentException("LAD FC 块编号必须大于 0。", nameof(blockNumber));
+                throw new ArgumentException("LAD FC block number must be greater than 0.", nameof(blockNumber));
 
             var inputs = inputMembers?.ToArray() ?? Array.Empty<PlcBlockMemberDefinition>();
             var outputs = outputMembers?.ToArray() ?? Array.Empty<PlcBlockMemberDefinition>();
             var nets = networks?.ToArray() ?? throw new ArgumentNullException(nameof(networks));
             if (nets.Length == 0)
-                throw new ArgumentException("LAD FC 至少需要 1 个网络。", nameof(networks));
+                throw new ArgumentException("LAD FC requires at least 1 network.", nameof(networks));
 
-            // ID 分配：1=Comment, 2=Title-Item, 3..=CompileUnits（每个 +3 ID 给 Comment/Title 子项），
-            //         最后块级 Title。简化为单调递增的字符串 ID（hex 让 TIA 习惯）
+            // ID allocation: 1=Comment, 2=Title-Item, 3..=CompileUnits (+3 IDs each for Comment/Title subitems),
+            //                followed by block-level Title. Simple monotonically increasing hex IDs (TIA convention).
             int idCounter = 1;
             string NextId() => idCounter++.ToString("X");
 

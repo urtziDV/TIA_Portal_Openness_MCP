@@ -58,7 +58,7 @@
           <MultilingualTextItem ID="2" CompositionName="Items">
             <AttributeList>
               <Culture>zh-CN</Culture>
-              <Text>MCP 验证：LAD 原生指令 6 网络（串联/并联/SR/比较/Move/Add）</Text>
+              <Text>MCP Verify: 6 native LAD instruction networks (Series/Parallel/SR/Compare/Move/Add)</Text>
             </AttributeList>
           </MultilingualTextItem>
         </ObjectList>
@@ -123,7 +123,7 @@
               <MultilingualTextItem ID="5" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>串联 AND：A &amp; B -> OUT_AND</Text>
+                  <Text>Series AND: A &amp; B -> OUT_AND</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -133,7 +133,7 @@
               <MultilingualTextItem ID="7" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>N1-串联</Text>
+                  <Text>N1-Series</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -208,7 +208,7 @@
               <MultilingualTextItem ID="A" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>并联 OR：A | B -> OUT_OR</Text>
+                  <Text>Parallel OR: A | B -> OUT_OR</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -218,7 +218,7 @@
               <MultilingualTextItem ID="C" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>N2-并联</Text>
+                  <Text>N2-Parallel</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -271,7 +271,7 @@
               <MultilingualTextItem ID="F" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>置位：SET -> S OUT_SR</Text>
+                  <Text>Set: SET -> S OUT_SR</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -334,7 +334,7 @@
               <MultilingualTextItem ID="14" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>复位：RESET -> R OUT_SR</Text>
+                  <Text>Reset: RESET -> R OUT_SR</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -409,7 +409,7 @@
               <MultilingualTextItem ID="19" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>比较：VAL &gt; 100 -> OUT_GT</Text>
+                  <Text>Compare: VAL &gt; 100 -> OUT_GT</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -419,7 +419,7 @@
               <MultilingualTextItem ID="1B" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>N5-比较</Text>
+                  <Text>N5-Compare</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -470,7 +470,7 @@
               <MultilingualTextItem ID="1E" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>传送：42 -> DST</Text>
+                  <Text>Move: 42 -> DST</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -540,7 +540,7 @@
               <MultilingualTextItem ID="23" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>加法：V1 + V2 -> SUM</Text>
+                  <Text>Add: V1 + V2 -> SUM</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -550,7 +550,7 @@
               <MultilingualTextItem ID="25" CompositionName="Items">
                 <AttributeList>
                   <Culture>zh-CN</Culture>
-                  <Text>N7-加法</Text>
+                  <Text>N7-Add</Text>
                 </AttributeList>
               </MultilingualTextItem>
             </ObjectList>
@@ -562,7 +562,7 @@
           <MultilingualTextItem ID="27" CompositionName="Items">
             <AttributeList>
               <Culture>zh-CN</Culture>
-              <Text>MCP LAD 原生指令验证</Text>
+              <Text>MCP native LAD instruction verification</Text>
             </AttributeList>
           </MultilingualTextItem>
         </ObjectList>

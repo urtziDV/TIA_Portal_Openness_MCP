@@ -22,8 +22,8 @@ namespace TiaMcpServer
     // Partial: cli probe/test commands. Extracted from Program.cs (god-file split); behavior unchanged.
     public partial class Program
     {
-        // ErrorCount/WarningCount 是 int?，null 专门表示「编译结果没读回来」，不是 0。
-        // 直接插进文本会打出 errors= 后面一片空白，看着像零错误，所以统一显示成 (unreadable)。
+        // ErrorCount/WarningCount are int?; null specifically means "compile result could not be read", not 0.
+        // Interpolating null directly leaves a blank after errors=, looking like zero errors, so print (unreadable).
         private static string CountText(int? count) => count?.ToString() ?? "(unreadable)";
 
         private static void RunOnlineMonitoringSafetySelfTest()
@@ -92,10 +92,10 @@ namespace TiaMcpServer
                     foreach (var tag in new[] { "Flow_Enable", "Light_1", "Light_2", "Light_3", "Light_4" })
                         McpServer.EnsureUnifiedHmiTag("HMI_RT_1", "FlowLightTags", tag, "Bool", "PLC_1", tag, "");
 
-                    McpServer.EnsureUnifiedHmiScreenItem("HMI_RT_1", "Main", "Title", "Text", 40, 30, 420, 50, "MCP 流水灯验证");
-                    McpServer.EnsureUnifiedHmiScreenItem("HMI_RT_1", "Main", "Btn_Enable", "Button", 40, 110, 160, 60, "启动流水灯");
+                    McpServer.EnsureUnifiedHmiScreenItem("HMI_RT_1", "Main", "Title", "Text", 40, 30, 420, 50, "MCP Chasing Lights Verification");
+                    McpServer.EnsureUnifiedHmiScreenItem("HMI_RT_1", "Main", "Btn_Enable", "Button", 40, 110, 160, 60, "Start Chasing Lights");
                     for (var i = 1; i <= 4; i++)
-                        McpServer.EnsureUnifiedHmiScreenItem("HMI_RT_1", "Main", $"Lamp_{i}", "Rectangle", 240 + (i - 1) * 140, 110, 100, 100, $"灯{i}");
+                        McpServer.EnsureUnifiedHmiScreenItem("HMI_RT_1", "Main", $"Lamp_{i}", "Rectangle", 240 + (i - 1) * 140, 110, 100, 100, $"Lamp {i}");
 
                     LogDiag("HMI screen/tag/item best-effort creation completed.");
                 }
@@ -431,7 +431,7 @@ namespace TiaMcpServer
                 ? "MCP_KTP700_Basic_HmiImport_" + DateTime.Now.ToString("yyyyMMdd_HHmm")
                 : options.ProjectName!;
             var workspace = Directory.GetCurrentDirectory();
-            var screenImportPath = Path.Combine(workspace, "TMP_EXPORT", "optimized_hmi", "Screens", "主画面_优化.xml");
+            var screenImportPath = Path.Combine(workspace, "TMP_EXPORT", "optimized_hmi", "Screens", "MainScreen_Optimized.xml");
             var probeDir = Path.Combine(Path.GetTempPath(), "TiaMcpServer_Ktp700HmiImport_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(probeDir);
             var preparedScreenImportPath = PrepareClassicHmiScreenForKtp700(screenImportPath, probeDir);
@@ -532,7 +532,7 @@ namespace TiaMcpServer
             {
                 var dest = Path.Combine(outputDir, Path.GetFileName(sourcePath));
                 var doc = new XmlDocument();
-                doc.XmlResolver = null; // 安全：禁用外部实体/DTD 解析，防 XXE
+                doc.XmlResolver = null; // Security: disable external entity/DTD resolution to prevent XXE
                 doc.PreserveWhitespace = true;
                 doc.Load(sourcePath);
 
@@ -1442,8 +1442,8 @@ namespace TiaMcpServer
             foreach (var e in compile.Errors ?? Array.Empty<string>()) LogDiag("PLC syntax validation error: " + e);
             foreach (var w in compile.Warnings ?? Array.Empty<string>()) LogDiag("PLC syntax validation warning: " + w);
 
-            // 三态：true=确实零错误，false=确实有错误，null=编译结果没读回来。
-            // null 不能当成通过（原来的 ?? 0 就是这么放行的），但要和"真有错误"分开报，先判真失败保证原文案不变。
+            // Three-state: true = confirmed zero errors, false = confirmed errors, null = compile result unreadable.
+            // null must not pass (the old ?? 0 let it through), and should be reported separately from real errors.
             bool? syntaxClean = compile.ErrorCount == null ? (bool?)null : compile.ErrorCount.Value == 0;
             if (syntaxClean == false || (import.Failed?.Any() ?? false))
             {
@@ -1524,7 +1524,7 @@ namespace TiaMcpServer
             LogDiag($"Final PLC compile: state={compile.State}, errors={CountText(compile.ErrorCount)}, warnings={CountText(compile.WarningCount)}");
             foreach (var e in compile.Errors ?? Array.Empty<string>()) LogDiag("PLC compile error: " + e);
             foreach (var w in compile.Warnings ?? Array.Empty<string>()) LogDiag("PLC compile warning: " + w);
-            // 同上三态：读不回编译结果同样不放行，但文案与"真有错误"分开。
+            // Same three-state check: unreadable compile results must not pass, reported distinctly from real errors.
             bool? compileClean = compile.ErrorCount == null ? (bool?)null : compile.ErrorCount.Value == 0;
             if (compileClean == false)
             {
@@ -1557,7 +1557,7 @@ namespace TiaMcpServer
                 {
                     ("PLC_1", "HMI_RT_1"),
                     ("PLC_1", "HMI_RT_1.IE_CP_1"),
-                    ("PLC_1/PROFINET 接口_1", "HMI_RT_1.IE_CP_1"),
+                    ("PLC_1/PROFINET Interface_1", "HMI_RT_1.IE_CP_1"),
                     ("PLC_1", "HMI_RT_1/HMI_RT_1.IE_CP_1")
                 };
 

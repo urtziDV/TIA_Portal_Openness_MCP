@@ -8,33 +8,32 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// SimaticML 导出里「一个操作数」和「一段 SCL/STL 正文」怎么读回成文本。
+    /// How SimaticML exports decode "an operand" and "an SCL/STL body" back into text.
     ///
-    /// 单独抽成零依赖文件有两个原因：
-    /// 1) 原来 LadTextRenderer 里 LAD 操作数和 SCL 正文各写了一份读法，同一个缺陷两个副本。
-    /// 2) 回读造假是**静默**的 —— 编不出错、看不出假，只有会失败的用例盯得住，
-    ///    所以它必须待在离线测试工程够得着的地方（不依赖 MCP SDK / Openness）。
+    /// Extracted into a zero-dependency file for two reasons:
+    /// 1) LadTextRenderer previously duplicated operand and SCL-body reading logic, copying the same bug twice.
+    /// 2) Fake readback is **silent** — compiles cleanly and looks plausible; only failing unit tests catch it,
+    ///    so it must live where offline tests can link it (no MCP SDK / Openness dependency).
     ///
-    /// 曾经的缺陷：Access 的文本用 <c>Descendants("Component")</c> 拼所有后代分量。
-    /// 这只对「普通符号访问」成立，碰上函数调用就会凭空造出一个不存在的符号：
-    /// <c>ABS(#A - #B)</c> 读成 <c>#A.B</c>、<c>MAX(IN1:=#A,IN2:=#B)</c> 读成 <c>#A.B</c>、
-    /// <c>SQRT(#R1)</c> 读成 <c>#R1</c>（函数整个消失）；带常量参数的调用
-    /// （<c>TON(IN:=#x, PT:=T#2S)</c>）更会因为 Descendants("ConstantValue")
-    /// 整条被读成 <c>T#2S</c>。拿这种回读去审程序，会看到根本不存在的逻辑。
-    /// 修法：只认**直接子节点**判定形态，调用按 token 流原样重放。
+    /// Prior bug: Access text joined all `Descendants("Component")`.
+    /// That only works for plain symbol access; on function calls it fabricated non-existent symbols:
+    /// <c>ABS(#A - #B)</c> became <c>#A.B</c>, <c>MAX(IN1:=#A,IN2:=#B)</c> became <c>#A.B</c>,
+    /// <c>SQRT(#R1)</c> became <c>#R1</c> (function vanished); calls with constant args
+    /// (<c>TON(IN:=#x, PT:=T#2S)</c>) collapsed to <c>T#2S</c> via Descendants("ConstantValue").
+    /// Fix: inspect **direct children only** to determine shape, and replay calls from the token stream.
     /// </summary>
     internal static class SimaticMlText
     {
         /// <summary>
-        /// 读一个 &lt;Access&gt;：常量返回字面量（literal=true），符号返回 #local / "Global"，
-        /// 调用等复合形态按 token 流重放（ABS(#x)、#inst(IN:=#a, PT:=T#2S)）。
+        /// Read one &lt;Access&gt;: constants return literals (literal=true), symbols return #local / "Global",
+        /// and calls/composite forms replay the token stream (ABS(#x), #inst(IN:=#a, PT:=T#2S)).
         /// </summary>
         public static (string text, bool literal) ReadAccess(XElement acc)
         {
             var scope = acc.Attribute("Scope")?.Value ?? "";
 
-            // 常量：真实导出是 <Constant><ConstantValue>，也见过 ConstantValue 直接挂在 Access 下。
-            // 两种都收，但**只往下看一层** —— 用 Descendants 会把调用参数里的常量当成本 Access 自己的值。
+            // Constants: real exports use <Constant><ConstantValue>, or ConstantValue directly under Access.
+            // Support both, looking **only one level down** — Descendants would mistake call-arg constants for this Access's value.
             var cvNode = acc.Element("Constant")?.Element("ConstantValue") ?? acc.Element("ConstantValue");
             if (cvNode != null)
             {
@@ -43,17 +42,16 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             if (Has(scope, "Constant"))
             {
-                // 具名常量（块内 CONSTANT / 全局用户常量）没有值、只有名字：<Constant Name="RUN_FWD"/>。
-                // 名字就是导出给出的事实，按 SCL 写法 #名 / "名" 回读 —— 原来一律读成 "?"，
-                // 于是 MOVE 正转控制字 / 反转控制字 两个网络回读成一模一样的 MOVE ?。
+                // Named constants (local CONSTANT / global user constant) have only a Name: <Constant Name="RUN_FWD"/>.
+                // Render as #name / "name" per SCL rules — previously always returned "?", turning distinct MOVEs identical.
                 var constName = acc.Element("Constant")?.Attribute("Name")?.Value;
                 if (!string.IsNullOrEmpty(constName))
                     return (RootName(constName!, Has(scope, "Global")), true);
-                // 既无值也无名：说不知道，别编一个。
+                // Neither value nor name: admit unknown instead of inventing one.
                 return ("?", true);
             }
 
-            // 普通符号：分量是 <Symbol> 的**直接**子节点；数组下标是分量自己的子 Access。
+            // Plain symbol: components are **direct** children of <Symbol>; array indices are child Access nodes of a Component.
             var symbol = acc.Element("Symbol");
             if (symbol != null)
             {
@@ -61,14 +59,14 @@ namespace TiaMcpServer.ModelContextProtocol
                 return (string.IsNullOrEmpty(name) ? "?" : name, false);
             }
 
-            // 调用 / 其它复合形态：按 token 流重放（Instruction 名 + 括号 + 参数都在子节点里）。
+            // Calls / other composite shapes: replay token stream (instruction name + parens + args live in children).
             var sb = new StringBuilder();
             AppendTokens(acc, sb);
             var text = sb.ToString().Trim();
             return (text.Length == 0 ? "?" : text, false);
         }
 
-        /// <summary>一个 CompileUnit 里的 SCL/STL 正文，按导出的 token 流还原（含缩进与换行）。</summary>
+        /// <summary>SCL/STL body inside one CompileUnit, reconstructed from the exported token stream (with indentation and newlines).</summary>
         public static string RenderStructuredText(XElement unit)
         {
             var st = unit.Descendants("StructuredText").FirstOrDefault();
@@ -79,12 +77,12 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         /// <summary>
-        /// 引号只包**单个**分量，不包整条路径（issue #42）：<c>"HMI".Axis.Speed</c>，
-        /// 不是 <c>"HMI.Axis.Speed"</c> —— 后者在 SCL 里是另一个（通常不存在的）全局名。
-        /// 根分量：全局一律带引号；局部是 #名，名字本身要引号时写 #"名"。
-        /// 后续分量：纯标识符不加引号，含空格或 / 等字符的（M/A、my var）必须加，否则 M/A 会被读成除法。
-        /// V21 真实导出只给全局根分量挂 HasQuotes=true，M/A、my var 都**不带**这个属性 ——
-        /// 所以不能只看 HasQuotes，要按名字本身判断；HasQuotes=true 时照它的意思加。
+        /// Quotes wrap **individual** components, never the whole path (issue #42): <c>"HMI".Axis.Speed</c>,
+        /// not <c>"HMI.Axis.Speed"</c> — the latter is a different (usually non-existent) global identifier in SCL.
+        /// Root component: globals always quoted; locals use #name, or #"name" when the name itself needs quoting.
+        /// Subsequent components: plain identifiers unquoted; names with spaces or '/' (M/A, my var) must be quoted so M/A is not read as division.
+        /// Real V21 exports set HasQuotes=true only on global root components, omitting it on M/A or my var —
+        /// so inspect the name itself as well as honoring HasQuotes=true.
         /// </summary>
         private static string RenderSymbol(XElement symbol, bool global)
         {
@@ -97,14 +95,14 @@ namespace TiaMcpServer.ModelContextProtocol
                     b.Attribute("Name")?.Value == "HasQuotes" && string.Equals(b.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
                 if (sb.Length == 0) sb.Append(RootName(name!, global, hasQuotes));
                 else sb.Append('.').Append(hasQuotes ? Quote(name!) : MemberName(name!));
-                // arr[#i] / arr[1,2]：下标是分量下面的 Access，不是符号的下一段。
+                // arr[#i] / arr[1,2]: subscripts are Access children under the Component, not the next path segment.
                 var idx = comp.Elements("Access").Select(a => ReadAccess(a).text).ToList();
                 if (idx.Count > 0) sb.Append('[').Append(string.Join(", ", idx)).Append(']');
             }
             return sb.ToString();
         }
 
-        // 标识符判据与 SymbolPath 保持一致（字母/下划线开头，字母数字下划线组成）。
+        // Identifier rule matches SymbolPath (starts with letter/underscore, followed by letters/digits/underscore).
         private static bool IsIdentifier(string value) => Regex.IsMatch(value, @"^[\p{L}_][\p{L}\p{N}_]*$");
         private static string Quote(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
         private static string MemberName(string value) => IsIdentifier(value) ? value : Quote(value);
@@ -122,12 +120,12 @@ namespace TiaMcpServer.ModelContextProtocol
                     case "Blank": sb.Append(new string(' ', ParseNum(node, 1))); break;
                     case "NewLine": sb.Append('\n', ParseNum(node, 1)); break;
                     case "Access": sb.Append(ReadAccess(node).text); break;
-                    // 指令名在属性上（实例调用没有 Name，实例名由前一个 Access 给出），
-                    // 括号和参数都在子节点里 —— 名字漏了就成了「参数裸奔」。
+                    // Instruction name is an attribute (instance calls omit Name; instance comes from preceding Access);
+                    // parens and arguments live in child nodes — losing Name leaves bare arguments.
                     case "Instruction": sb.Append(node.Attribute("Name")?.Value ?? ""); AppendTokens(node, sb); break;
-                    // 块调用（FC/FB）：真实导出是 <CallInfo Name BlockType><Instance Scope><Component/></Instance>( … )。
-                    // 有实例写实例（"DB"( … ) / #inst( … )），没有实例写块名（"FC"( … )）。
-                    // 原来不认它，整条调用读成 "?"。
+                    // Block calls (FC/FB): real export is <CallInfo Name BlockType><Instance Scope><Component/></Instance>( ... ).
+                    // Emit instance when present ("DB"( ... ) / #inst( ... )), otherwise block name ("FC"( ... )).
+                    // Previously unrecognized, rendering the entire call as "?".
                     case "CallInfo":
                         var inst = node.Element("Instance");
                         var instName = inst?.Element("Component")?.Attribute("Name")?.Value;

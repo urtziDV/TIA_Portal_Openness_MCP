@@ -14,10 +14,15 @@
     <PlatformTarget>x64</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <DefineConstants>$(DefineConstants);TIA_V20</DefineConstants>
-    <TiaPortalLocation>D:\app\TIA20\Portal V20</TiaPortalLocation>
     <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;obj-v20\**;bin\**;bin-v20\**</DefaultItemExcludes>
+    <!-- Optional LGPL-3.0 S7CommPlusDriver module. Default is false (pure MIT build). -->
+    <IncludeS7CommPlus Condition="'$(IncludeS7CommPlus)' == ''">false</IncludeS7CommPlus>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IncludeS7CommPlus)' == 'true'">
+    <DefineConstants>$(DefineConstants);ENABLE_S7COMMPLUS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="All" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0-preview.4.25258.110" />
     <PackageReference Include="ModelContextProtocol" Version="0.3.0-preview.4" />
     <PackageReference Include="YamlDotNet" Version="13.7.1" />
@@ -28,17 +33,19 @@
     <PackageReference Include="Siemens.Collaboration.Net.TiaPortal.Packages.Openness" Version="20.0.1744190253" />
   </ItemGroup>
   <ItemGroup>
-    <Reference Include="System.Management">
-      <HintPath>C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8\System.Management.dll</HintPath>
-    </Reference>
+    <Reference Include="System.Management" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="tests\**" />
     <None Include="tests\**" />
   </ItemGroup>
-  <!-- S7CommPlus 符号读（ReadPlcSymbolsS7Plus）：LGPL 驱动单独编成 S7CommPlusDriver.dll 动态链接，
-       源码在 vendor\S7CommPlusDriver（来历见那里的 VENDORED.md）；TLS 用的 OpenSSL x64 两个 dll 拷到 exe 旁边。 -->
-  <ItemGroup>
+  <!-- Optional S7CommPlus symbolic read (ReadPlcSymbolsS7Plus): LGPL-3.0 driver compiled as a separate
+       dynamically linked S7CommPlusDriver.dll. Disabled by default; opt in with -p:IncludeS7CommPlus=true.
+       Source lives in vendor\S7CommPlusDriver (see VENDORED.md and third-party/NOTICE.md). -->
+  <ItemGroup Condition="'$(IncludeS7CommPlus)' != 'true'">
+    <Compile Remove="Runtime\S7PlusSymbolReader.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IncludeS7CommPlus)' == 'true'">
     <ProjectReference Include="..\..\vendor\S7CommPlusDriver\S7CommPlusLib.csproj" />
     <None Include="..\..\vendor\S7CommPlusDriver\src\S7CommPlusDriver\OpenSSL-dll-x64\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

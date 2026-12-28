@@ -11,7 +11,7 @@ namespace TiaMcpServer.ModelContextProtocol
     ///
     ///     MultiLingualTexts:
     ///       - id: MLC_jr
-    ///         zh-CN: 起升
+    ///         zh-CN: Hoist
     ///         en-US: Hoist
     ///
     /// The previous implementation fed it to <c>XDocument.Load</c> and looked for

@@ -15,11 +15,15 @@
     "windowsGroupRequirement": "Siemens TIA Openness",
     "newCliFlags": [
       "--tia-portal-location <path>",
-      "--tia-major-version {20|21}"
+      "--tia-major-version {20|21}",
+      "--lang {en|es}",
+      "--allow-write",
+      "--allow-plc-download",
+      "--audit-log <path>"
     ]
   },
   "selfContainedScope": {
-    "description": "The bundle contains runtime, skill, manuals, templates and blueprints required for PLC + WinCC Unified project generation.",
+    "description": "The bundle contains source (build via scripts/Build-Server.ps1), skill, manuals, templates and blueprints required for PLC + WinCC Unified project generation. Safe read-only by default; writes and PLC downloads require explicit opt-in (--allow-write / --allow-plc-download).",
     "bundled": [
       "TiaMcpServer runtime and dependent DLLs",
       "Skill and MCP operation rules",
@@ -49,7 +53,7 @@
     "hmiTemplateIndex": "templates/hmi/README.md",
     "plcTemplateIndex": "templates/plc/README.md",
     "plcTemplateLibrary": "docs/basic-plc-template-library.md",
-    "hmiTemplateGuide": "docs/HMI_Unified_画面生成规范与模板.md",
+    "hmiTemplateGuide": "docs/hmi-unified-screen-spec-and-templates.md",
     "plcNetworkPatterns": "docs/plc-network-patterns-expanded.md",
     "hmiBindingGuide": "docs/hmi-plc-tag-binding-and-addressing.md",
     "mcpIdeNeutral": "docs/mcp-ide-and-tool-visibility.md",
@@ -135,6 +139,7 @@
       "All real PLC/HMI paths must be resolved from GetProjectTree at execution time.",
       "WinCC Unified templates are designJson assets.",
       "PLC templates are general-purpose instruction and structure examples.",
+      "Build TiaMcpServer.exe from source using scripts/Build-Server.ps1; the server runs in safe read-only mode by default (pass --allow-write, --allow-plc-download, and optionally --audit-log <path> to enable mutations).",
       "Run scripts/Validate-Bundle.ps1 from bundle root for offline file/JSON checks; tools/list when server runs is authoritative for tool roster."
     ]
   }

@@ -61,7 +61,7 @@
           <MultilingualTextItem ID="2" CompositionName="Items">
             <AttributeList>
               <Culture>zh-CN</Culture>
-              <Text>TON 实例在 FB.Static（TON_TIME）；PBox/Not/Lt — 安全 PLC 可用</Text>
+              <Text>TON instance in FB.Static (TON_TIME); PBox/Not/Lt — usable on Safety PLCs</Text>
             </AttributeList>
           </MultilingualTextItem>
         </ObjectList>

@@ -11,8 +11,8 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// PLC FC 块 XML 组合器。
-    /// 第一版只组合 SCL FC：接口 + 单个 StructuredText CompileUnit。
+    /// PLC FC block XML composer.
+    /// First version composes SCL FC only: interface + single StructuredText CompileUnit.
     /// </summary>
     public static class PlcFcBlockXmlComposer
     {
@@ -31,15 +31,15 @@ namespace TiaMcpServer.ModelContextProtocol
             string networkTitleZhCn = "")
         {
             if (string.IsNullOrWhiteSpace(blockName))
-                throw new ArgumentException("FC 块名称不能为空。", nameof(blockName));
+                throw new ArgumentException("FC block name cannot be empty.", nameof(blockName));
             if (blockNumber <= 0)
-                throw new ArgumentException("FC 块编号必须大于 0。", nameof(blockNumber));
+                throw new ArgumentException("FC block number must be greater than 0.", nameof(blockNumber));
             if (string.IsNullOrWhiteSpace(structuredTextInnerXml))
                 throw new ArgumentException(
-                    "StructuredText 内容不能为空：JSON 里的 $.structuredText.operations 是空数组，"
-                    + "$.structuredTextInnerXml 也没给。至少给一条操作，例如 "
-                    + "{\"op\":\"line\",\"text\":\"MyTemp := TRUE;\"}。"
-                    + "（报错里的参数名是构建器内部的形参，不是你要填的 JSON 字段名。）",
+                    "StructuredText content cannot be empty: $.structuredText.operations is empty "
+                    + "and $.structuredTextInnerXml was not provided. Provide at least one operation, e.g. "
+                    + "{\"op\":\"line\",\"text\":\"MyTemp := TRUE;\"}. "
+                    + "(The parameter name in this error is an internal builder parameter, not the JSON field name.)",
                     nameof(structuredTextInnerXml));
 
             var inputs = inputMembers?.ToArray() ?? throw new ArgumentNullException(nameof(inputMembers));
@@ -48,7 +48,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
             var st = XElement.Parse("<StructuredText xmlns=\"" + StructuredTextNs + "\">" + structuredTextInnerXml + "</StructuredText>");
 
-            // CompileUnit ObjectList: 网络级 Comment + Title
+            // CompileUnit ObjectList: network-level Comment + Title
             var compileUnitObjList = new XElement("ObjectList",
                 PlcBlockXmlHelpers.BuildMultilingualText("4", "5", "Comment", networkCommentZhCn),
                 PlcBlockXmlHelpers.BuildMultilingualText("6", "7", "Title", networkTitleZhCn));
@@ -59,7 +59,7 @@ namespace TiaMcpServer.ModelContextProtocol
                     new XElement("NetworkSource", st),
                     new XElement("ProgrammingLanguage", "SCL")),
                 compileUnitObjList);
-            // 块级 ObjectList: Comment → CompileUnit → Title（与 TIA 真实导出 schema 顺序一致）
+            // Block-level ObjectList: Comment -> CompileUnit -> Title (matches real TIA export schema order)
             var blockObjList = new XElement("ObjectList",
                 PlcBlockXmlHelpers.BuildMultilingualText("1", "2", "Comment", blockCommentZhCn),
                 compileUnit,
@@ -157,8 +157,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["generatedPath"] = generatedPath,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线生成和解析 FC XML，不连接 TIA Portal，不导入 PLC 块。",
-                    ["write"] = "只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。"
+                    ["tia"] = "Offline FC XML generation and parsing; does not connect to TIA Portal or import PLC blocks.",
+                    ["write"] = "Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages."
                 },
                 ["golden"] = golden,
                 ["generated"] = generated,
@@ -189,7 +189,7 @@ namespace TiaMcpServer.ModelContextProtocol
             if (!File.Exists(path))
             {
                 root["ok"] = false;
-                root["error"] = "文件不存在。";
+                root["error"] = "File does not exist.";
                 return root;
             }
 
@@ -289,8 +289,8 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线生成和解析 FC XML，不连接 TIA Portal，不导入 PLC 块。");
-            md.AppendLine("- 只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。");
+            md.AppendLine("- Offline FC XML generation and parsing; does not connect to TIA Portal or import PLC blocks.");
+            md.AppendLine("- Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);
@@ -317,14 +317,14 @@ namespace TiaMcpServer.ModelContextProtocol
                 .Select(x => x.Key)
                 .ToArray();
             if (duplicates.Length > 0)
-                throw new ArgumentException("FC 接口成员名重复: " + string.Join(", ", duplicates));
+                throw new ArgumentException("Duplicate FC interface member names: " + string.Join(", ", duplicates));
 
             foreach (var member in members)
             {
                 if (string.IsNullOrWhiteSpace(member.Name))
-                    throw new ArgumentException("FC 接口成员名不能为空。");
+                    throw new ArgumentException("FC interface member name cannot be empty.");
                 if (string.IsNullOrWhiteSpace(member.Datatype))
-                    throw new ArgumentException("FC 接口成员数据类型不能为空: " + member.Name);
+                    throw new ArgumentException("FC interface member data type cannot be empty: " + member.Name);
             }
         }
 
@@ -349,14 +349,14 @@ namespace TiaMcpServer.ModelContextProtocol
     }
 
     /// <summary>
-    /// 共享的 PLC XML 帮助：成员注释、块级 MultilingualText（块/网络级中文标题与注释）。
+    /// Shared PLC XML helpers: member comments and block/network-level MultilingualText (titles and comments).
     /// </summary>
     internal static class PlcBlockXmlHelpers
     {
         public static readonly System.Xml.Linq.XNamespace InterfaceNs =
             "http://www.siemens.com/automation/Openness/SW/Interface/v5";
 
-        // 给 Member 元素追加 zh-CN 注释（如果非空）
+        // Append zh-CN comment to a Member element when non-empty
         public static void AppendMemberCommentIfAny(System.Xml.Linq.XElement member, string commentZhCn)
         {
             if (string.IsNullOrWhiteSpace(commentZhCn)) return;
@@ -366,7 +366,7 @@ namespace TiaMcpServer.ModelContextProtocol
                     commentZhCn)));
         }
 
-        // 构造 ObjectList 里的块/网络级 MultilingualText 节点（CompositionName=Comment / Title）
+        // Build block/network-level MultilingualText node inside ObjectList (CompositionName=Comment / Title)
         public static System.Xml.Linq.XElement BuildMultilingualText(string id, string itemId, string compositionName, string textZhCn)
         {
             return new System.Xml.Linq.XElement("MultilingualText",

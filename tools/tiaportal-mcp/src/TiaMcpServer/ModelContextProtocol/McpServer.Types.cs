@@ -117,9 +117,9 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 var list = Portal.GetTypesWithPaths(softwarePath, regexName, out var unitFailure);
 
-                // null = 根本没查成（没连接/没打开项目）；空列表 = 这个 PLC 里确实没有。
-                // 以前 Portal 层无项目时返回空列表，两件事被同一个值表示，于是下面那句
-                // `if (list != null)` 恒为真、`else throw` 永不执行，离线调用得到「成功，0 个」。
+                // null = lookup failed (disconnected / no open project); empty list = PLC genuinely has none.
+                // Previously Portal returned an empty list with no project, conflating both states so
+                // `if (list != null)` was always true and `else throw` never ran, reporting "success, 0 items" offline.
                 if (list == null)
                 {
                     throw new McpException(

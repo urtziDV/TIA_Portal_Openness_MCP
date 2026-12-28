@@ -8,8 +8,8 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// PLC FB XML 组合器。
-    /// 只负责离线生成 SCL FB XML；真实导入、编译和实例 DB 生成必须交给 TIA Portal 验证。
+    /// PLC FB XML composer.
+    /// Offline generation of SCL FB XML only; real import, compile, and instance DB creation must be verified in TIA Portal.
     /// </summary>
     public static class PlcFbBlockXmlComposer
     {
@@ -31,15 +31,15 @@ namespace TiaMcpServer.ModelContextProtocol
             string networkTitleZhCn = "")
         {
             if (string.IsNullOrWhiteSpace(blockName))
-                throw new ArgumentException("FB 块名称不能为空。", nameof(blockName));
+                throw new ArgumentException("FB block name cannot be empty.", nameof(blockName));
             if (blockNumber <= 0)
-                throw new ArgumentException("FB 块编号必须大于 0。", nameof(blockNumber));
+                throw new ArgumentException("FB block number must be greater than 0.", nameof(blockNumber));
             if (string.IsNullOrWhiteSpace(structuredTextInnerXml))
                 throw new ArgumentException(
-                    "StructuredText 内容不能为空：JSON 里的 $.structuredText.operations 是空数组，"
-                    + "$.structuredTextInnerXml 也没给。至少给一条操作，例如 "
-                    + "{\"op\":\"line\",\"text\":\"MyTemp := TRUE;\"}。"
-                    + "（报错里的参数名是构建器内部的形参，不是你要填的 JSON 字段名。）",
+                    "StructuredText content cannot be empty: $.structuredText.operations is empty "
+                    + "and $.structuredTextInnerXml was not provided. Provide at least one operation, e.g. "
+                    + "{\"op\":\"line\",\"text\":\"MyTemp := TRUE;\"}. "
+                    + "(The parameter name in this error is an internal builder parameter, not the JSON field name.)",
                     nameof(structuredTextInnerXml));
 
             var inputs = inputMembers?.ToArray() ?? throw new ArgumentNullException(nameof(inputMembers));
@@ -81,7 +81,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
         private static XElement BuildObjectList(string blockComment, string blockTitle, string networkComment, string networkTitle, XElement st)
         {
-            // CompileUnit 的 ObjectList: 网络级 Comment + Title
+            // CompileUnit ObjectList: network-level Comment + Title
             var compileUnitObjList = new XElement("ObjectList",
                 PlcBlockXmlHelpers.BuildMultilingualText("4", "5", "Comment", networkComment),
                 PlcBlockXmlHelpers.BuildMultilingualText("6", "7", "Title", networkTitle));
@@ -92,7 +92,7 @@ namespace TiaMcpServer.ModelContextProtocol
                     new XElement("NetworkSource", st),
                     new XElement("ProgrammingLanguage", "SCL")),
                 compileUnitObjList);
-            // 块级 ObjectList: Comment → CompileUnit → Title（与 TIA 真实导出 schema 顺序一致）
+            // Block-level ObjectList: Comment -> CompileUnit -> Title (matches real TIA export schema order)
             return new XElement("ObjectList",
                 PlcBlockXmlHelpers.BuildMultilingualText("1", "2", "Comment", blockComment),
                 compileUnit,
@@ -142,14 +142,14 @@ namespace TiaMcpServer.ModelContextProtocol
                 .Select(x => x.Key)
                 .ToArray();
             if (duplicates.Length > 0)
-                throw new ArgumentException("FB 接口成员名重复: " + string.Join(", ", duplicates));
+                throw new ArgumentException("Duplicate FB interface member names: " + string.Join(", ", duplicates));
 
             foreach (var member in members)
             {
                 if (string.IsNullOrWhiteSpace(member.Name))
-                    throw new ArgumentException("FB 接口成员名不能为空。");
+                    throw new ArgumentException("FB interface member name cannot be empty.");
                 if (string.IsNullOrWhiteSpace(member.Datatype))
-                    throw new ArgumentException("FB 接口成员数据类型不能为空: " + member.Name);
+                    throw new ArgumentException("FB interface member data type cannot be empty: " + member.Name);
             }
         }
 

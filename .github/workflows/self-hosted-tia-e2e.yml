@@ -1,0 +1,53 @@
+name: self-hosted-tia-e2e
+
+# Manual workflow for testing on a licensed Windows workstation / VM registered as a
+# GitHub Actions self-hosted runner with labels: [self-hosted, windows, tia-portal].
+
+on:
+  workflow_dispatch:
+    inputs:
+      tia_version:
+        description: "TIA Portal major version to build and check"
+        required: true
+        type: choice
+        options:
+          - "21"
+          - "20"
+        default: "21"
+      include_s7commplus:
+        description: "Include optional LGPL-3.0 S7CommPlusDriver module"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-doctor:
+    runs-on: [self-hosted, windows, tia-portal]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build server from source
+        shell: pwsh
+        run: |
+          if ("${{ inputs.include_s7commplus }}" -eq "true") {
+            ./scripts/Build-Server.ps1 -TiaVersion "${{ inputs.tia_version }}" -IncludeS7CommPlus
+          } else {
+            ./scripts/Build-Server.ps1 -TiaVersion "${{ inputs.tia_version }}"
+          }
+
+      - name: Run environment doctor
+        shell: pwsh
+        run: |
+          $cmd = if ("${{ inputs.tia_version }}" -eq "20") { "./tia-v20.cmd" } else { "./tia.cmd" }
+          & $cmd doctor --lang en
+
+      - name: Run offline regression suite
+        shell: pwsh
+        run: dotnet run --project tools/tiaportal-mcp/tests/TiaMcpServer.Tests/TiaMcpServer.Tests.csproj -c Release --nologo
+
+      - name: Validate bundle integrity (allowing local build output)
+        shell: pwsh
+        run: ./scripts/Validate-Bundle.ps1 -Strict

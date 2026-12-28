@@ -150,7 +150,7 @@ namespace TiaMcpServer.Siemens
             catch (Exception ex)
             {
                 // The Download call is invoked via reflection, so a real failure arrives wrapped in
-                // TargetInvocationException ("调用的目标发生了异常"). Unwrap it so the caller sees the
+                // TargetInvocationException ("Exception has been thrown by the target of an invocation"). Unwrap it so the caller sees the
                 // actual reason (connection/route error, not-reachable CPU, etc.).
                 var real = ex is System.Reflection.TargetInvocationException tie && tie.InnerException != null
                     ? tie.InnerException : ex;

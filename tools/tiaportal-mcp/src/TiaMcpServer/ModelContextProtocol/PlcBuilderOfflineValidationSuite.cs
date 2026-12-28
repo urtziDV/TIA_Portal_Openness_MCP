@@ -9,8 +9,8 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// PLC Builder 离线总验证套件。
-    /// 每个 Builder 增量都应该接入这里，避免“功能写了但没跑过”。
+    /// Master offline validation suite for PLC Builders.
+    /// Every builder increment should plug in here so nothing goes unverified.
     /// </summary>
     public static class PlcBuilderOfflineValidationSuite
     {
@@ -35,8 +35,8 @@ namespace TiaMcpServer.ModelContextProtocol
             var flgNetCall = FlgNetCallXmlBuilder.RunProbe(ResolveWorkspaceRoot(fixtureDirectory), probeReportDir);
 
             var items = new JsonArray(
-                SuiteItem("fixture-readiness", "PLC Builder 金样本就绪检查", fixture),
-                SuiteItem("tag-table-builder", "PLC 变量表 Builder", tagTable),
+                SuiteItem("fixture-readiness", "PLC Builder golden fixture readiness check", fixture),
+                SuiteItem("tag-table-builder", "PLC tag table Builder", tagTable),
                 SuiteItem("udt-builder", "PLC UDT Builder", udt),
                 SuiteItem("structured-text-builder", "SCL StructuredText Builder", structuredText),
                 SuiteItem("fc-block-composer", "PLC FC Block Composer", fcBlock),
@@ -51,8 +51,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["suiteDirectory"] = suiteDir,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线总验证：不连接 TIA Portal，不打开项目，不导入 PLC 对象。",
-                    ["write"] = "只写 reports 目录下的 suite 报告和生成样本，不修改 TMP_EXPORT、参考项目或交付包。"
+                    ["tia"] = "Master offline validation: does not connect to TIA Portal, open projects, or import PLC objects.",
+                    ["write"] = "Writes only suite reports and generated samples under the reports directory; does not modify TMP_EXPORT, reference projects, or delivery packages."
                 },
                 ["items"] = items,
                 ["ok"] = items.OfType<JsonObject>().All(x => x["ok"]?.GetValue<bool>() == true)
@@ -109,8 +109,8 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线总验证，不连接 TIA Portal，不打开项目，不导入 PLC 对象。");
-            md.AppendLine("- 只写 reports 目录下的 suite 报告和生成样本，不修改 TMP_EXPORT、reference 或交付包。");
+            md.AppendLine("- Master offline validation: does not connect to TIA Portal, open projects, or import PLC objects.");
+            md.AppendLine("- Writes only suite reports and generated samples under the reports directory; does not modify TMP_EXPORT, reference projects, or delivery packages.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);

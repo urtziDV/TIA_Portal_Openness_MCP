@@ -1,17 +1,17 @@
-# SCL 指令库（中性参考）
+# SCL Instruction Library (Neutral Reference)
 
-本文件汇总在 S7-1200 / S7-1500 SCL 中常用的语法和指令模板，便于 `PlcBuildAndImport(kind=fc|fb)` 的 DSL 转换，或直接写入外部源 `.scl` 文件后通过 `ImportPlcExternalSource` + `GenerateBlocksFromExternalSource` 导入。
+This document summarizes common S7-1200 / S7-1500 SCL syntax and instruction templates for use with the `PlcBuildAndImport(kind=fc|fb)` DSL or external `.scl` source files imported via `ImportPlcExternalSource` + `GenerateBlocksFromExternalSource`.
 
-所有示例均为通用语法，**不绑定任何特定工艺或设备名**。复制到实际工程时按需修改变量名与数据范围。
+All examples use generic syntax and **are not tied to any specific process or equipment name**. Rename tags and adjust ranges when copying into a real project.
 
-## 1. 基本表达与控制流
+## 1. Basic Expressions and Control Flow
 
 ```scl
-// 赋值与运算
+// Assignment and arithmetic
 #Out := #A + #B - #C;
 #Pct := 100.0 * #Value / #Range;
 
-// 条件
+// Conditional
 IF #Enable AND NOT #Fault THEN
     #Run := TRUE;
 ELSIF #Pause THEN
@@ -20,7 +20,7 @@ ELSE
     #Run := FALSE;
 END_IF;
 
-// 多分支
+// Multi-branch
 CASE #Mode OF
     0:  #SP := 0.0;
     1:  #SP := #SP_Manual;
@@ -29,62 +29,62 @@ ELSE
     #SP := 0.0;
 END_CASE;
 
-// 循环
+// Loop
 FOR #i := 0 TO 9 DO
     #Sum := #Sum + #Array[#i];
 END_FOR;
 
-// 当条件成立
+// While loop
 WHILE #Counter < #Preset DO
     #Counter := #Counter + 1;
 END_WHILE;
 ```
 
-## 2. 类型转换与缩放
+## 2. Type Conversion and Scaling
 
-| 用途 | 指令 |
-|------|------|
-| Int ↔ Real | `INT_TO_REAL`、`REAL_TO_INT` |
-| DInt ↔ Real | `DINT_TO_REAL`、`REAL_TO_DINT` |
-| 标准化到 0~1 | `NORM_X(MIN, VALUE, MAX)` |
-| 反标准化到工程量 | `SCALE_X(MIN, NORM, MAX)` |
-| 限幅 | `LIMIT(MN, IN, MX)` |
-| 绝对值 | `ABS(...)` |
+| Purpose | Instruction |
+|---|---|
+| Int ↔ Real | `INT_TO_REAL`, `REAL_TO_INT` |
+| DInt ↔ Real | `DINT_TO_REAL`, `REAL_TO_DINT` |
+| Normalize to 0–1 | `NORM_X(MIN, VALUE, MAX)` |
+| Scale to engineering units | `SCALE_X(MIN, NORM, MAX)` |
+| Clamp / limit | `LIMIT(MN, IN, MX)` |
+| Absolute value | `ABS(...)` |
 
 ```scl
-// 模拟量缩放（0~27648 → 0~100.0）
-#Norm   := NORM_X(MIN := 0,    VALUE := #RawAI, MAX := 27648);
+// Analog scaling (0..27648 -> 0..100.0)
+#Norm        := NORM_X(MIN := 0,    VALUE := #RawAI, MAX := 27648);
 #Engineering := SCALE_X(MIN := 0.0, VALUE := #Norm,  MAX := 100.0);
-#Limited := LIMIT(MN := 0.0, IN := #Engineering, MX := 100.0);
+#Limited     := LIMIT(MN := 0.0, IN := #Engineering, MX := 100.0);
 ```
 
-## 3. 沿检测
+## 3. Edge Detection
 
 ```scl
-// 实例化 R_TRIG / F_TRIG（声明在 Static 区，便于实例保留）
+// Instantiate R_TRIG / F_TRIG (declare in Static so state persists)
 #RisingStart(CLK := #Cmd_Start);
 IF #RisingStart.Q THEN
     #PulseCount := #PulseCount + 1;
 END_IF;
 ```
 
-## 4. 定时器（IEC）
+## 4. Timers (IEC)
 
 ```scl
-// TON 通电延时（实例在 FB 的 Static 或独立 DB 中）
+// TON on-delay (instance in FB Static or standalone DB)
 #Ton1(IN := #Cmd_Run, PT := T#3S);
 #Delayed := #Ton1.Q;
 
-// TOF 断电延时
+// TOF off-delay
 #Tof1(IN := #Cmd_Run, PT := T#1S);
 
-// TP 单脉冲
+// TP pulse
 #Tp1(IN := #Trigger, PT := T#500MS);
 ```
 
-> 在 FC 内不能创建 IEC 定时器实例（特别是 F-CPU），把实例放在 **FB Static 段** 或 **全局 DB** 中。
+> Do not create IEC timer instances inside an FC (especially on F-CPUs); declare instances in the **FB Static section** or a **global DB**.
 
-## 5. 计数器（IEC）
+## 5. Counters (IEC)
 
 ```scl
 #Ctu1(CU := #Cmd_Inc, R := #Cmd_Clear, PV := #Preset);
@@ -92,30 +92,30 @@ END_IF;
 #Done  := #Ctu1.Q;
 ```
 
-## 6. PID_Compact 调用模式（仅展示参数接口）
+## 6. `PID_Compact` Call Pattern (interface overview only)
 
 ```scl
 "PID_Compact_1"(
-    Setpoint  := #SP,
-    Input     := #PV,
-    Output    => #OUT,
+    Setpoint     := #SP,
+    Input        := #PV,
+    Output       => #OUT,
     ManualEnable := #Mode_Manual,
     ManualValue  := #ManOut,
-    Reset     := #Cmd_Reset
+    Reset        := #Cmd_Reset
 );
 ```
 
-参数说明（节选）：
-- `Setpoint` / `Input` 必填，类型 `Real`；
-- `Output` 为运算输出；
-- `ManualEnable=TRUE` 时执行手动；
-- `Reset=TRUE` 切到「未激活」状态；
-- 其余参数（`Mode`、`PIDStatus`、`Error`）按需读取。
+Key parameters (excerpt):
+- `Setpoint` / `Input` required, type `Real`;
+- `Output` is the controller output;
+- `ManualEnable=TRUE` switches to manual mode;
+- `Reset=TRUE` moves to inactive state;
+- Read other fields (`Mode`, `PIDStatus`, `Error`) as needed.
 
-## 7. 安全比较与死区
+## 7. Safe Comparison and Deadband
 
 ```scl
-// 死区比较
+// Deadband comparison
 #Diff := ABS(#SP - #PV);
 IF #Diff <= #Deadband THEN
     #Reached := TRUE;
@@ -123,7 +123,7 @@ ELSE
     #Reached := FALSE;
 END_IF;
 
-// 三态比较
+// Three-state comparison
 IF #PV > #HighLimit THEN
     #Level := 2;
 ELSIF #PV >= #LowLimit THEN
@@ -133,10 +133,10 @@ ELSE
 END_IF;
 ```
 
-## 8. 斜坡 / 速度限幅（通用模板）
+## 8. Ramp / Rate Limiter (generic template)
 
 ```scl
-// 每周期最大变化量（受扫描时间影响）
+// Maximum change per scan (scan-time dependent)
 IF #Target > #Current + #RampUp THEN
     #Current := #Current + #RampUp;
 ELSIF #Target < #Current - #RampDown THEN
@@ -146,17 +146,17 @@ ELSE
 END_IF;
 ```
 
-## 9. 数组与 FOR-EACH 风格
+## 9. Arrays and FOR Loops
 
 ```scl
-// 求和
+// Sum
 #Sum := 0.0;
 FOR #i := 0 TO 9 DO
     #Sum := #Sum + #Buffer[#i];
 END_FOR;
 #Avg := #Sum / 10.0;
 
-// 最大值
+// Maximum
 #Max := #Buffer[0];
 FOR #i := 1 TO 9 DO
     IF #Buffer[#i] > #Max THEN
@@ -165,23 +165,23 @@ FOR #i := 1 TO 9 DO
 END_FOR;
 ```
 
-## 10. UDT 引用
+## 10. UDT References
 
 ```scl
-// 假设 UDT_BasicStatus 中包含 Active/Error/Setpoint/Actual
+// Assuming UDT_BasicStatus has Active/Error/Setpoint/Actual
 #Item.Active   := #Run;
 #Item.Error    := #Fault;
 #Item.Setpoint := #SP;
 #Item.Actual   := #PV;
 ```
 
-## 11. 字符串拼接（仅 1500/部分 1200 支持）
+## 11. String Concatenation (S7-1500 / select S7-1200)
 
 ```scl
 #Msg := CONCAT(IN1 := 'STEP=', IN2 := DINT_TO_STRING(#Step));
 ```
 
-## 12. 错误码与日志（建议模式）
+## 12. Error Codes and Status Messages (recommended pattern)
 
 ```scl
 IF #SensorErr THEN
@@ -196,10 +196,10 @@ ELSE
 END_IF;
 ```
 
-## 13. DSL 适配性（`PlcBuildAndImport(kind=fc|fb)`）
+## 13. DSL Compatibility (`PlcBuildAndImport(kind=fc|fb)`)
 
-DSL 直接支持 `assignment`、`if/elsif/else/endif`、`line`、`token`、`literal`。
-**不支持** 的语法（`FOR`/`WHILE`/`CASE`/`REPEAT`/`EXIT`/`CONTINUE`/`RETURN`）请用：
+The DSL directly supports `assignment`, `if/elsif/else/endif`, `line`, `token`, and `literal`.
+For **unsupported** syntax (`FOR`/`WHILE`/`CASE`/`REPEAT`/`EXIT`/`CONTINUE`/`RETURN`), use:
 
-- **外部 SCL 源**：将完整 `.scl` 写到磁盘（UTF-8 + BOM），通过 `ImportPlcExternalSource` 然后 `GenerateBlocksFromExternalSource`；
-- 或在 TIA 中编辑后 `ExportBlock`，再用 `ImportBlock` 入仓。
+- **External SCL source**: save the complete `.scl` file to disk (UTF-8 + BOM), then call `ImportPlcExternalSource` and `GenerateBlocksFromExternalSource`;
+- Or edit in TIA Portal, run `ExportBlock`, and re-import via `ImportBlock`.

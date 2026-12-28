@@ -7,23 +7,24 @@ using System.Linq;
 namespace TiaMcpServer.Siemens
 {
     /// <summary>
-    /// Partial: 硬件 I/O 起始地址的读写。
+    /// Partial: read/write hardware I/O start addresses.
     ///
-    /// 为什么单独一份：这是**硬件组态**的写操作，和块级操作的风险模型完全不同 ——
-    /// 改错地址不会编译报错，只会让程序读到别的模块的数据。
+    /// Kept separate because this is a **hardware configuration** write operation with a different risk
+    /// model than block edits — a wrong address won't fail compilation, it will just make the program read
+    /// data from the wrong module.
     ///
-    /// API 形态是**反射实测**出来的，不是推理的（2026-09-03，V21）：
-    ///   DeviceItem.Addresses     → AddressComposition，集合本身只读
-    ///   Address.StartAddress     → Int32，**可写**
-    ///   Address.Length           → Int32，**可写**
-    ///   Address.IoType           → AddressIoType，**只读**（None/Input/Output/Substitute/Diagnosis）
-    /// 集合只读但元素可写，所以改地址是改 Address 对象，不是往集合里塞新的。
+    /// API shape verified via reflection on real hardware (2026-09-03, V21):
+    ///   DeviceItem.Addresses     -> AddressComposition (collection itself is read-only)
+    ///   Address.StartAddress     -> Int32, **writable**
+    ///   Address.Length           -> Int32, **writable**
+    ///   Address.IoType           -> AddressIoType, **read-only** (None/Input/Output/Substitute/Diagnosis)
+    /// The collection is read-only while its items are writable, so changing an address mutates the Address object.
     /// </summary>
     public partial class Portal
     {
         #region io addresses
 
-        /// <summary>一条 I/O 地址的快照。StartAddress / Length 一律是**引擎原值**，不做任何换算。</summary>
+        /// <summary>Snapshot of one I/O address. StartAddress / Length are always **raw engine values** with no conversion.</summary>
         public sealed class IoAddressInfo
         {
             public string IoType { get; set; } = "";
@@ -34,8 +35,9 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 读一个设备项上的全部 I/O 地址。
-        /// 返回 null 表示「没连项目 / 设备项没找到」——和「这个设备项就是没有地址」（空列表）是两回事。
+        /// Reads all I/O addresses on a device item.
+        /// Returns null when not connected to a project or the item is not found — distinct from an empty list
+        /// (meaning the device item genuinely has no addresses).
         /// </summary>
         public IReadOnlyList<IoAddressInfo>? GetDeviceItemAddresses(string deviceItemPath)
         {
@@ -56,12 +58,12 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 一个设备项本身没有 I/O 地址时，看看它的**子项**有没有。
+        /// When a device item itself has no I/O addresses, checks whether its **child items** do.
         ///
-        /// 为什么需要：分布式 IO（ET200 系列）和不少机架式站，地址挂在子项而不是
-        /// 模块对象本身。只回一句「本设备项没有任何 I/O 地址」会让人以为工具读不到，
-        /// 于是去查一个没有问题的组态 —— 用户在 issue #33 里就是这么被卡住的。
-        /// 返回 "子项名 → 地址摘要" 的清单，只下钻一层（再深就变成整棵树了，噪音大于信息）。
+        /// Why this is needed: distributed I/O (ET200 series) and many rack stations attach addresses to
+        /// sub-items rather than the module itself. Returning only "no I/O addresses on this item" misleads
+        /// users into thinking the tool cannot read them (reported in issue #33).
+        /// Returns a list of "childName -> address summary" entries, one level deep only.
         /// </summary>
         public List<string> DescribeChildItemsWithAddresses(string deviceItemPath)
         {
@@ -111,14 +113,14 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 改一个设备项的 I/O 起始地址，并**读回验证**。
+        /// Sets a device item's I/O start address and **reads it back to verify**.
         /// </summary>
-        /// <param name="deviceItemPath">设备项路径，例如 "PLC_1/DI 8x24VDC_1"</param>
-        /// <param name="ioType">Input / Output / Diagnosis / Substitute，大小写不敏感</param>
-        /// <param name="startAddress">新的起始地址（引擎原值，字节偏移；%I2.0 对应 2）</param>
+        /// <param name="deviceItemPath">Device item path, e.g. "PLC_1/DI 8x24VDC_1"</param>
+        /// <param name="ioType">Input / Output / Diagnosis / Substitute (case-insensitive)</param>
+        /// <param name="startAddress">New start address (raw engine value, byte offset; %I2.0 corresponds to 2)</param>
         /// <returns>
-        /// (ok, message, before, after)。ok=false 时 message 说明**具体**是哪一步不成立，
-        /// 绝不返回「成功了但其实没改」——写完一定重新读一次再比对。
+        /// (ok, message, before, after). When ok=false, message explains **specifically** which step failed.
+        /// Never reports success without reading back and comparing.
         /// </returns>
         public (bool ok, string message, IoAddressInfo? before, IoAddressInfo? after) SetDeviceItemStartAddress(
             string deviceItemPath, string ioType, int startAddress)
@@ -128,35 +130,35 @@ namespace TiaMcpServer.Siemens
 
             if (IsProjectNull())
             {
-                return (false, "没有连接到 TIA Portal 项目。先调用 Connect / OpenProject "
-                             + "（或 AttachToOpenProject 接管已打开的工程）。", null, null);
+                return (false, "Not connected to a TIA Portal project. Call Connect / OpenProject "
+                             + "(or AttachToOpenProject to attach to an already open project) first.", null, null);
             }
 
             if (startAddress < 0)
             {
-                return (false, $"起始地址不能为负数（收到 {startAddress}）。", null, null);
+                return (false, $"Start address cannot be negative (got {startAddress}).", null, null);
             }
 
             if (!TryParseIoType(ioType, out var wanted))
             {
-                return (false, $"无法识别的 ioType '{ioType}'。可用值：Input、Output、Diagnosis、Substitute。",
+                return (false, $"Unrecognized ioType '{ioType}'. Valid values: Input, Output, Diagnosis, Substitute.",
                         null, null);
             }
 
             var item = GetDeviceItemByPath(deviceItemPath);
             if (item == null)
             {
-                return (false, $"设备项 '{deviceItemPath}' 没找到。用 GetDeviceItemTree 确认路径的每一段。",
+                return (false, $"Device item '{deviceItemPath}' not found. Use GetDeviceItemTree to verify each path segment.",
                         null, null);
             }
 
             var addresses = item.Addresses;
             if (addresses == null || !addresses.Any())
             {
-                // 「没有地址」和「地址改不了」是两种病，分开说。
-                return (false, $"设备项 '{deviceItemPath}' 上没有任何 I/O 地址。"
-                             + "常见于它是机架/电源/接口这类本来就不占 I/O 的对象 —— "
-                             + "确认路径指向的是**信号模块本身**。", null, null);
+                // Keep "no addresses" distinct from "address cannot be changed".
+                return (false, $"Device item '{deviceItemPath}' has no I/O addresses. "
+                             + "Common for racks/power supplies/interfaces that occupy no I/O — "
+                             + "make sure the path points to the **signal module itself**.", null, null);
             }
 
             Address? target = null;
@@ -172,7 +174,7 @@ namespace TiaMcpServer.Siemens
             if (target == null)
             {
                 var have = string.Join(" / ", ReadAddresses(item).Select(x => x.IoType).Distinct());
-                return (false, $"设备项 '{deviceItemPath}' 上没有 {wanted} 类型的地址；它实际有的是：{have}。",
+                return (false, $"Device item '{deviceItemPath}' has no address of type {wanted}; available types: {have}.",
                         null, null);
             }
 
@@ -185,8 +187,8 @@ namespace TiaMcpServer.Siemens
 
             if (before.StartAddress == startAddress)
             {
-                // 幂等：本来就是这个值，如实说没改，别报一次假的「已修改」。
-                return (true, $"起始地址本来就是 {startAddress}，未做修改。", before, before);
+                // Idempotent: already set to this value, report unchanged rather than claiming a write.
+                return (true, $"Start address is already {startAddress}; no change made.", before, before);
             }
 
             try
@@ -195,29 +197,29 @@ namespace TiaMcpServer.Siemens
             }
             catch (Exception ex)
             {
-                // 地址重叠、模块不允许改地址等都会走到这里。原因必须回给调用方。
-                return (false, $"写入起始地址失败：{ex.Message}"
-                             + "（常见原因：与其它模块的地址区重叠，或该模块的地址不允许修改）。",
+                // Address overlaps, locked modules, etc. land here; always return the reason to the caller.
+                return (false, $"Failed to write start address: {ex.Message} "
+                             + "(common causes: overlaps another module's address range, or the module forbids address changes).",
                         before, null);
             }
 
-            // 写完必须重新取一次再比对。设了不报错 ≠ 真的生效。
+            // Always read back and compare after writing; no exception does not guarantee the write took effect.
             var afterList = ReadAddresses(item);
             var after = afterList.FirstOrDefault(x => x.IoType == before.IoType);
 
             if (after == null)
             {
-                return (false, "写入后读回时找不到同类型地址了，状态异常，请在 TIA 界面里确认。", before, null);
+                return (false, "Readback after writing could not find the address of the same IoType; unexpected state, verify in the TIA Portal UI.", before, null);
             }
 
             if (after.StartAddress != startAddress)
             {
-                return (false, $"写入没有生效：期望 {startAddress}，读回仍是 {after.StartAddress}。"
-                             + "该模块的起始地址可能被组态锁定。", before, after);
+                return (false, $"Write did not take effect: expected {startAddress}, read back {after.StartAddress}. "
+                             + "The module's start address may be locked by configuration.", before, after);
             }
 
-            return (true, $"起始地址已从 {before.StartAddress} 改为 {after.StartAddress}"
-                        + "（引擎原值，字节偏移）。改完记得 CompileSoftware 并 SaveProject。",
+            return (true, $"Start address changed from {before.StartAddress} to {after.StartAddress} "
+                        + "(raw engine value, byte offset). Run CompileSoftware and SaveProject afterward.",
                     before, after);
         }
 

@@ -8,9 +8,9 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 发布交接材料重建器。
-    /// 用于从已有 offline_release_validation_suite_*.json 重建 diagnostics/runbook/manifest，
-    /// 方便外发包接收方不重跑完整探针也能得到交接材料。
+    /// Release handoff artifact rebuilder.
+    /// Reconstructs diagnostics/runbook/manifest from an existing offline_release_validation_suite_*.json
+    /// so external recipients can regenerate handoff artifacts without re-running the full probe suite.
     /// </summary>
     public static class ReleaseHandoffArtifactBuilder
     {

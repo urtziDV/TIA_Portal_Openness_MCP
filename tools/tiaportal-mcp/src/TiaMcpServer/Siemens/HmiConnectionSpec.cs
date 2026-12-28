@@ -4,27 +4,33 @@ using System.Linq;
 
 namespace TiaMcpServer.Siemens
 {
-    // Unified HMI 连接「运行时通不通」的纯逻辑 —— 零 Openness 依赖，离线用例够得着（issue #50）。
+    // Pure logic for whether a Unified HMI connection works at runtime — zero Openness dependency,
+    // testable offline (issue #50).
     //
-    // ── V21 真机事实（2026-09-17）──
-    //  1. HmiConnection.Partner / Station / Node 在 Openness 里是 **{ get; }**，SetAttribute 报
-    //     "'set_Partner' is not supported"。所以软件侧 Connections.Create 建出来的**永远是非集成连接**。
-    //     V20 官方文档同样写的只读（issue #50 引用）。
-    //     V21 另有硬件层接口（2026-10-22，issue #13 用户指出、真机复现）：
-    //     CommunicationManagement.Connections.Create<HmiConnection>(HMI 节点, PLC 的 CPU 项, PLC 节点)，
-    //     owner 是 HMI 的运行系统项。Unified 用它建出来是**集成连接**（Partner/Station 有值，符号绑定可编译），
-    //     经典面板也能建。同一对设备已有一条连接时 Create 失败。V20 没有这个接口。
-    //  2. 非集成连接上 PLC 符号寻址必死：set_PlcTag("DB_HMI.CmdStop") 抛「未找到控制器变量」。只剩绝对地址一条路。
-    //  3. 新建连接 DisabledAtStartup 默认 **True**（运行时不连），InitialAddress 默认
+    // ── V21 real-hardware facts (2026-09-17) ──
+    //  1. HmiConnection.Partner / Station / Node are **{ get; }** in Openness; SetAttribute reports
+    //     "'set_Partner' is not supported". So software-side Connections.Create always produces a
+    //     **non-integrated connection**. V20 official docs also document these as read-only (cited in issue #50).
+    //     V21 additionally provides a hardware-layer API (2026-10-22, issue #13 user tip, reproduced on hardware):
+    //     CommunicationManagement.Connections.Create<HmiConnection>(HMI node, PLC CPU item, PLC node),
+    //     owned by the HMI runtime item. For Unified this creates an **integrated connection** (Partner/Station
+    //     populated, symbolic bindings compile), and it works for classic panels too. Creating a second connection
+    //     for the same device pair fails. V20 does not have this API.
+    //  2. Symbolic PLC addressing always fails on non-integrated connections: set_PlcTag("DB_HMI.CmdStop")
+    //     throws "controller tag not found". Only absolute addressing works there.
+    //  3. Newly created connections default DisabledAtStartup to **True** (do not connect at runtime), and
+    //     InitialAddress defaults to
     //     "Version=16.0.0.0;CommunicationInterface=Industrial Ethernet;HostAccessPoint=S7ONLINE;HostAddress=192.168.0.2;PlcAddress=192.168.0.1;"
-    //     —— 这两个 IP 是**写死的默认值**，不跟硬件组态走。PLC 改了 IP，连接照样去连 192.168.0.1。
-    //  4. InitialAddress 写入格式很挑：读回来的原串（**末尾带分号**）原样写回会被拒
-    //     "Unsupported format for Initial Address"；去掉末尾分号就收。裸 IP 也被拒。
+    //     — those two IPs are **hardcoded defaults**, not synchronized from hardware config. If the PLC IP changes,
+    //     the connection still targets 192.168.0.1.
+    //  4. InitialAddress setter is strict about formatting: writing back the exact readback string (with a
+    //     **trailing semicolon**) is rejected with "Unsupported format for Initial Address"; removing the trailing
+    //     semicolon is accepted. Bare IPs are also rejected.
     internal static class HmiConnectionSpec
     {
         // ---------------- InitialAddress ----------------
 
-        /// <summary>按分号拆成有序的 key=value；不认识的片段原样保留（key 为片段全文、value 为 null）。</summary>
+        /// <summary>Splits on semicolons into ordered key=value pairs; unrecognized segments are preserved verbatim (key=segment, value=null).</summary>
         public static List<KeyValuePair<string, string?>> ParseInitialAddress(string? initialAddress)
         {
             var list = new List<KeyValuePair<string, string?>>();
@@ -43,9 +49,10 @@ namespace TiaMcpServer.Siemens
             => kvs.FirstOrDefault(k => string.Equals(k.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
 
         /// <summary>
-        /// 只替换 PlcAddress / HostAddress 两个键，其余键（Version、访问点、Rack/Slot、循环模式…）原样保留、顺序不动。
-        /// 传 null 表示那个键不动。结果**不带末尾分号**（带了 V21 会拒收，见顶部第 4 条）。
-        /// 原串里缺这个键时追加到末尾。
+        /// Replaces only the PlcAddress / HostAddress keys, keeping all other keys (Version, access point,
+        /// Rack/Slot, cycle mode...) untouched and in order. Passing null leaves that key unchanged.
+        /// Result has **no trailing semicolon** (V21 rejects it; see item 4 above).
+        /// Appends missing keys at the end.
         /// </summary>
         public static string ComposeInitialAddress(string? original, string? plcAddress, string? hostAddress)
         {
@@ -62,7 +69,7 @@ namespace TiaMcpServer.Siemens
             return string.Join(";", kvs.Select(k => k.Value == null ? k.Key : k.Key + "=" + k.Value));
         }
 
-        // ---------------- 两端 IP 从硬件组态里挑 ----------------
+        // ---------------- Pick peer IPs from hardware configuration ----------------
 
         public sealed class NodeInfo
         {
@@ -71,10 +78,10 @@ namespace TiaMcpServer.Siemens
         }
 
         /// <summary>
-        /// 从 PLC 和 HMI 各自的工业以太网节点里挑出「这条连接该用的」两个 IP。
-        /// 一个网口 FindNetworkNodes 会回好几条（端口子项重复），先按地址去重。
-        /// 规则：两边有同一子网 → 取该子网上的那一对；否则各自只有一个不同地址 → 用它；
-        /// 否则答不上来（返回 null，并在 reason 里说为什么），绝不瞎挑一个。
+        /// Picks the two IPs this connection should use from the PLC's and HMI's Industrial Ethernet nodes.
+        /// FindNetworkNodes returns duplicates per port sub-item, so deduplicate by address first.
+        /// Rule: if both share a subnet, pick the unique pair on that subnet; otherwise if each has exactly
+        /// one distinct address, use it; otherwise return null with a reason rather than guessing.
         /// </summary>
         public static (string? PlcIp, string? HmiIp, string? Reason) PickPeerAddresses(
             IEnumerable<NodeInfo> plcNodes, IEnumerable<NodeInfo> hmiNodes)
@@ -97,20 +104,21 @@ namespace TiaMcpServer.Siemens
             string? reason = null;
             if (plcIp == null)
                 reason = plc.Count == 0
-                    ? "PLC 上一个带 IP 的工业以太网节点都没读到"
-                    : $"PLC 有 {plc.Count} 个不同 IP（{string.Join(", ", plc.Select(n => n.Address))}）且和 HMI 没有共同子网，不知道该连哪个";
+                    ? "no Industrial Ethernet node with an IP address was found on the PLC"
+                    : $"PLC has {plc.Count} distinct IPs ({string.Join(", ", plc.Select(n => n.Address))}) and no shared subnet with the HMI, so the target IP is ambiguous";
             else if (hmiIp == null)
                 reason = hmi.Count == 0
-                    ? "HMI 上一个带 IP 的工业以太网节点都没读到"
-                    : $"HMI 有 {hmi.Count} 个不同 IP（{string.Join(", ", hmi.Select(n => n.Address))}）且和 PLC 没有共同子网，不知道该用哪个口";
+                    ? "no Industrial Ethernet node with an IP address was found on the HMI"
+                    : $"HMI has {hmi.Count} distinct IPs ({string.Join(", ", hmi.Select(n => n.Address))}) and no shared subnet with the PLC, so the local interface IP is ambiguous";
             return (plcIp, hmiIp, reason);
         }
 
-        // ---------------- V21 硬件层建连接 ----------------
+        // ---------------- V21 hardware-layer connection creation ----------------
 
         /// <summary>
-        /// 硬件层 Create 要两端各一个以太网节点，且挂在**同一条**子网上（真机：没组网时 Create 直接失败）。
-        /// 返回两边下标；挑不出 → (-1, -1, 原因)。不替用户组网 —— 改网络组态不是建连接该顺手做的事。
+        /// Hardware-layer Create requires one Ethernet node per side attached to the **same** subnet
+        /// (on real hardware, un-subnetted nodes fail immediately). Returns indices into both lists, or
+        /// (-1, -1, reason). Does not modify network topology automatically.
         /// </summary>
         public static (int Plc, int Hmi, string? Reason) PickSharedSubnetPair(IList<NodeInfo> plcNodes, IList<NodeInfo> hmiNodes)
         {
@@ -130,11 +138,11 @@ namespace TiaMcpServer.Siemens
             return (-1, -1, why + " — connect both to the same PROFINET subnet first (ConnectDeviceNodesToProfinetSubnet; for the HMI pass its interface module, e.g. secondRootPath='HMI_1/HMI_1.IE_CP_1')");
         }
 
-        /// <summary>硬件层 Create 失败时给人看的话。HMI 上已有连接时点明：同一对设备不能再建第二条。</summary>
+        /// <summary>Human-readable error when hardware-layer Create fails. Calls out existing connections (cannot add a second for the same pair).</summary>
         public static string HardwareCreateFailed(string hmiPath, string plcName, string error, IEnumerable<string> existingConnections)
         {
             var names = (existingConnections ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
-            var s = $"Creating the HMI connection {hmiPath}↔{plcName} through the TIA V21 hardware connection API failed: {(error ?? string.Empty).Trim().TrimEnd('.')}.";
+            var s = $"Creating the HMI connection {hmiPath}<->{plcName} through the TIA V21 hardware connection API failed: {(error ?? string.Empty).Trim().TrimEnd('.')}.";
             if (names.Count > 0)
                 s += $" The HMI already has connection(s) '{string.Join("', '", names)}' — Openness cannot add another connection to the same PLC while one exists: "
                    + "pass that connection's name to reuse it, or delete it in the TIA UI and call again.";

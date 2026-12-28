@@ -11,8 +11,8 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// LAD FlgNet/v5 调用网络构造器。
-    /// 第一版覆盖“变量/常量 Access + FC Call + Wire 参数连接”的常见网络。
+    /// LAD FlgNet/v5 call-network builder.
+    /// First version covers common "variable/constant Access + FC Call + Wire parameter connection" networks.
     /// </summary>
     public static class FlgNetCallXmlBuilder
     {
@@ -27,7 +27,7 @@ namespace TiaMcpServer.ModelContextProtocol
         public static XElement BuildFlgNet(string callName, IEnumerable<FlgNetCallParameter> parameters)
         {
             if (string.IsNullOrWhiteSpace(callName))
-                throw new ArgumentException("FlgNet 调用块名称不能为空。", nameof(callName));
+                throw new ArgumentException("FlgNet called block name cannot be empty.", nameof(callName));
 
             var parameterList = parameters?.ToArray() ?? Array.Empty<FlgNetCallParameter>();
             ValidateParameters(parameterList);
@@ -115,7 +115,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 FlgNetCallParameter.Constant("Force_Bool", "Input", "Bool", "0"),
                 FlgNetCallParameter.Constant("Pos_Limit", "Input", "Bool", "1"),
                 FlgNetCallParameter.Constant("Neg_Limit", "Input", "Bool", "1"),
-                FlgNetCallParameter.Global("Reset", "Input", "Bool", "复位"),
+                FlgNetCallParameter.Global("Reset", "Input", "Bool", "Reset"),
                 FlgNetCallParameter.Global("Pos_Stop", "Output", "Bool", "DemoStopPositive"),
                 FlgNetCallParameter.Global("Neg_Stop", "Output", "Bool", "DemoStopNegative")
             };
@@ -133,8 +133,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["generatedPath"] = generatedPath,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线生成和解析 FlgNet XML，不连接 TIA Portal，不导入 PLC 块。",
-                    ["write"] = "只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。"
+                    ["tia"] = "Offline FlgNet XML generation and parsing; does not connect to TIA Portal or import PLC blocks.",
+                    ["write"] = "Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages."
                 },
                 ["golden"] = golden,
                 ["generated"] = generated,
@@ -165,7 +165,7 @@ namespace TiaMcpServer.ModelContextProtocol
             if (!File.Exists(path))
             {
                 root["ok"] = false;
-                root["error"] = "文件不存在。";
+                root["error"] = "File does not exist.";
                 return root;
             }
 
@@ -272,8 +272,8 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线生成和解析 FlgNet XML，不连接 TIA Portal，不导入 PLC 块。");
-            md.AppendLine("- 只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。");
+            md.AppendLine("- Offline FlgNet XML generation and parsing; does not connect to TIA Portal or import PLC blocks.");
+            md.AppendLine("- Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);
@@ -296,20 +296,20 @@ namespace TiaMcpServer.ModelContextProtocol
                 .Select(x => x.Key)
                 .ToArray();
             if (duplicateNames.Length > 0)
-                throw new ArgumentException("FlgNet 参数名重复: " + string.Join(", ", duplicateNames));
+                throw new ArgumentException("Duplicate FlgNet parameter names: " + string.Join(", ", duplicateNames));
 
             foreach (var parameter in parameters)
             {
                 if (string.IsNullOrWhiteSpace(parameter.ParameterName))
-                    throw new ArgumentException("FlgNet 参数名不能为空。");
+                    throw new ArgumentException("FlgNet parameter name cannot be empty.");
                 if (string.IsNullOrWhiteSpace(parameter.Section))
-                    throw new ArgumentException("FlgNet 参数 Section 不能为空: " + parameter.ParameterName);
+                    throw new ArgumentException("FlgNet parameter Section cannot be empty: " + parameter.ParameterName);
                 if (string.IsNullOrWhiteSpace(parameter.DataType))
-                    throw new ArgumentException("FlgNet 参数 Type 不能为空: " + parameter.ParameterName);
+                    throw new ArgumentException("FlgNet parameter Type cannot be empty: " + parameter.ParameterName);
                 if (parameter.SourceKind == FlgNetSourceKind.GlobalVariable && parameter.SymbolPath.Length == 0)
-                    throw new ArgumentException("FlgNet 全局变量参数必须提供符号路径: " + parameter.ParameterName);
+                    throw new ArgumentException("FlgNet global-variable parameter must provide a symbol path: " + parameter.ParameterName);
                 if (parameter.SourceKind == FlgNetSourceKind.LiteralConstant && string.IsNullOrWhiteSpace(parameter.ConstantValue))
-                    throw new ArgumentException("FlgNet 常量参数必须提供常量值: " + parameter.ParameterName);
+                    throw new ArgumentException("FlgNet constant parameter must provide a constant value: " + parameter.ParameterName);
             }
         }
 

@@ -6,15 +6,14 @@ using System.Reflection;
 namespace TiaMcpServer.ModelContextProtocol
 {
     // ========================================================================
-    //  编译诊断消息的收集与分类。
+    //  Collection and classification of compiler diagnostic messages.
     //
-    //  这簇原来埋在 McpServer.PlcSoftware.cs 里，全是 private static。它其实
-    //  **一点 Siemens.Engineering 都不碰** —— 对 CompilerResult.Messages 完全靠
-    //  反射鸭子类型地走。搬出来单独成文件之后，测试工程可以像 BlockHealthAnalyzer /
-    //  McpServer.SafetyTables 那样直接 link 进去测，不必拖起整个 Openness 依赖。
-    //  搬出来，才有地方给它写故障注入用例。
+    //  Originally buried as private static inside McpServer.PlcSoftware.cs. It touches **no Siemens.Engineering types** —
+    //  it inspects CompilerResult.Messages purely via duck-typed reflection. Extracting it here lets the test project
+    //  link it directly (like BlockHealthAnalyzer / McpServer.SafetyTables) without pulling in Openness dependencies,
+    //  enabling fault-injection unit tests.
     //
-    //  纯搬运：逻辑与原文件逐行一致，只把测试要够到的两处 private 放开成 internal。
+    //  Pure move: logic matches the original line-for-line; only the two members needed by tests changed from private to internal.
     // ========================================================================
     public static partial class McpServer
     {
@@ -25,13 +24,12 @@ namespace TiaMcpServer.ModelContextProtocol
             public List<string> Warnings { get; } = new List<string>();
             public List<string> Info { get; } = new List<string>();
 
-            /// <summary>遍历途中出的岔子（每条一句）。空 = 全程顺利。
+            /// <summary>Faults hit during traversal (one line each). Empty = clean run.
             ///
-            /// 必须有这么个东西：诊断消息是 Openness 代理对象，代理随时可能失效
-            /// （切工程、TIA UI 抢了句柄），一失效属性访问就抛。以前整个遍历套在
-            /// 一个 catch{} 里，抛了就**一条诊断都不返回**，而 TIA 给的
-            /// ErrorCount 照样是真值 —— 调用方拿到的是「有 5 个错、errors: []」，
-            /// 而且没有任何迹象表明是收集炸了而不是本来就没有明细。</summary>
+            /// Necessary because diagnostic messages are Openness proxies that can go stale at any time
+            /// (project switch, TIA UI reclaiming handle), throwing on property access. Previously the whole loop sat in
+            /// a catch{} that returned **zero diagnostics** while TIA's ErrorCount stayed accurate — giving callers
+            /// "5 errors, errors: []" with no sign whether collection crashed or details were empty.</summary>
             public List<string> CollectFailures { get; } = new List<string>();
         }
 
@@ -40,8 +38,8 @@ namespace TiaMcpServer.ModelContextProtocol
             var collected = new CompilerMessageCollectResult();
             if (messagesRoot is System.Collections.IEnumerable enumerable && messagesRoot is not string)
             {
-                // 逐条兜：一条消息炸了不该把已经收到的其他条一起丢掉。
-                // 枚举器本身也可能在 MoveNext 上炸，所以连 foreach 一起兜在外面。
+                // Guard per item: one broken message must not discard others already collected.
+                // The enumerator itself can throw in MoveNext, so wrap the whole foreach as well.
                 try
                 {
                     foreach (var message in enumerable)
@@ -53,14 +51,14 @@ namespace TiaMcpServer.ModelContextProtocol
                         catch (Exception ex)
                         {
                             collected.CollectFailures.Add(
-                                $"读一条编译消息时出错（其余照常收集）：{ex.GetType().Name}: {ex.Message}");
+                                $"Error reading a compiler message (remaining messages still collected): {ex.GetType().Name}: {ex.Message}");
                         }
                     }
                 }
                 catch (Exception ex)
                 {
                     collected.CollectFailures.Add(
-                        $"遍历编译消息列表时中断，返回的是已收到的部分：{ex.GetType().Name}: {ex.Message}");
+                        $"Interrupted while iterating compiler messages; returning items collected so far: {ex.GetType().Name}: {ex.Message}");
                 }
             }
             return collected;

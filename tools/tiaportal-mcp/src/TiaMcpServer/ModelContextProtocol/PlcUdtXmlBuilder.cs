@@ -11,8 +11,8 @@ using System.Xml.Linq;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// PLC UDT/PlcStruct XML 构造器。
-    /// 先覆盖 TIA V21 导出里最常见的扁平成员、中文注释和 ExternalWritable 属性。
+    /// PLC UDT/PlcStruct XML builder.
+    /// Covers flat members, localized comments, and ExternalWritable attributes common in TIA V21 exports.
     /// </summary>
     public static class PlcUdtXmlBuilder
     {
@@ -21,10 +21,10 @@ namespace TiaMcpServer.ModelContextProtocol
         public static XDocument BuildDocument(string udtName, IEnumerable<PlcUdtMemberDefinition> members)
         {
             if (string.IsNullOrWhiteSpace(udtName))
-                throw new ArgumentException("UDT 名称不能为空。", nameof(udtName));
+                throw new ArgumentException("UDT name cannot be empty.", nameof(udtName));
             var normalizedMembers = members?.ToList() ?? throw new ArgumentNullException(nameof(members));
             if (normalizedMembers.Count == 0)
-                throw new ArgumentException("UDT 至少需要 1 个成员。", nameof(members));
+                throw new ArgumentException("UDT requires at least 1 member.", nameof(members));
 
             ValidateMembers(normalizedMembers);
 
@@ -93,8 +93,8 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["generatedPath"] = generatedPath,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线生成和解析 XML，不连接 TIA Portal，不导入 PLC 数据类型。",
-                    ["write"] = "只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。"
+                    ["tia"] = "Offline XML generation and parsing; does not connect to TIA Portal or import PLC data types.",
+                    ["write"] = "Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages."
                 },
                 ["golden"] = golden,
                 ["generated"] = generated,
@@ -127,7 +127,7 @@ namespace TiaMcpServer.ModelContextProtocol
             if (!File.Exists(path))
             {
                 root["ok"] = false;
-                root["error"] = "文件不存在。";
+                root["error"] = "File does not exist.";
                 return root;
             }
 
@@ -226,8 +226,8 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线生成和解析 XML，不连接 TIA Portal，不导入 PLC 数据类型。");
-            md.AppendLine("- 只写 reports 目录下的生成样本和探针报告，不修改 TMP_EXPORT 或交付包。");
+            md.AppendLine("- Offline XML generation and parsing; does not connect to TIA Portal or import PLC data types.");
+            md.AppendLine("- Writes only generated samples and probe reports under the reports directory; does not modify TMP_EXPORT or delivery packages.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);
@@ -242,7 +242,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 {
                     md.AppendLine("- " + member["name"] + ": " + member["datatype"] +
                                   ", ExternalWritable=" + member["externalWritable"] +
-                                  ", 注释=" + (string.IsNullOrWhiteSpace(member["commentZhCn"]?.ToString()) ? "<none>" : member["commentZhCn"]));
+                                  ", comment=" + (string.IsNullOrWhiteSpace(member["commentZhCn"]?.ToString()) ? "<none>" : member["commentZhCn"]));
                 }
             }
 
@@ -256,14 +256,14 @@ namespace TiaMcpServer.ModelContextProtocol
                 .Select(x => x.Key)
                 .ToArray();
             if (duplicates.Length > 0)
-                throw new ArgumentException("UDT 成员名重复: " + string.Join(", ", duplicates));
+                throw new ArgumentException("Duplicate UDT member names: " + string.Join(", ", duplicates));
 
             foreach (var member in members)
             {
                 if (string.IsNullOrWhiteSpace(member.Name))
-                    throw new ArgumentException("UDT 成员名不能为空。");
+                    throw new ArgumentException("UDT member name cannot be empty.");
                 if (string.IsNullOrWhiteSpace(member.Datatype))
-                    throw new ArgumentException("UDT 成员数据类型不能为空: " + member.Name);
+                    throw new ArgumentException("UDT member data type cannot be empty: " + member.Name);
             }
         }
 

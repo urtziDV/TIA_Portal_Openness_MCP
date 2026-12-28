@@ -41,8 +41,9 @@ namespace TiaMcpServer.Siemens
             try { blocks = GetBlocks(softwarePath, blockScope ?? ""); }
             catch (Exception ex) { return new ModelContextProtocol.ResponseJsonReport { Ok = false, Message = $"GetBlocks failed: {ex.Message}", Data = data }; }
 
-            // null = 没连接/没打开项目。以前 GetBlocks 这时返回空列表，于是一路扫出
-            // 「0 个块、没找到任何写点」，报成一份看起来正常的空结果。
+            // null = not connected / no project open. Previously GetBlocks returned an empty list
+            // in this case, scanning "0 blocks, no write sites found" and reporting a seemingly normal
+            // empty result.
             if (blocks == null)
             {
                 return new ModelContextProtocol.ResponseJsonReport

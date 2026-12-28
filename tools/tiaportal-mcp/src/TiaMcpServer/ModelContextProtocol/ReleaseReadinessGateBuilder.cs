@@ -6,8 +6,8 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 商用就绪门禁构建器。
-    /// 用于把离线验收套件、诊断报告、运行手册和发布清单汇总成一份可交付、可审计的缺口报告。
+    /// Commercial readiness gate builder.
+    /// Consolidates the offline acceptance suite, diagnostic report, runbook, and release manifest into a deliverable, auditable gap report.
     /// </summary>
     public static class ReleaseReadinessGateBuilder
     {
@@ -20,30 +20,30 @@ namespace TiaMcpServer.ModelContextProtocol
 
             var gates = new JsonArray
             {
-                Gate("offline-release-suite", "离线发布套件必须通过",
+                Gate("offline-release-suite", "Offline release suite must pass",
                     suiteRoot["ok"]?.GetValue<bool>() == true && diagnostics["suiteOk"]?.GetValue<bool>() == true,
-                    "先保证不连接 TIA、不修改工程的离线套件 OK=true，作为外发包最小自检入口。"),
-                Gate("no-failed-items", "诊断报告不能存在失败项",
+                    "Ensure the offline suite (no TIA connection, no project edits) reports OK=true as the minimal self-check entry."),
+                Gate("no-failed-items", "Diagnostic report must have no failed items",
                     (diagnostics["failedItems"] as JsonArray ?? new JsonArray()).Count == 0,
-                    "任何 failedItems 都必须先修复或明确降级说明，禁止带失败项宣传为完整商用品。"),
-                Gate("online-monitoring-read-only", "在线能力只允许只读监视",
+                    "Fix every entry in failedItems or explicitly document degradation; never market a failing suite as complete."),
+                Gate("online-monitoring-read-only", "Online capabilities restricted to read-only monitoring",
                     HasObservation(diagnostics, "online-safety", "pass"),
-                    "在线监视只读是安全红线；不得通过监控表在线修改对象。"),
-                Gate("force-capability-disabled", "禁止 Force/强制表能力",
-                    SafetyRedlinesContain(diagnostics, "Force") && SafetyRedlinesContain(diagnostics, "强制"),
-                    "发布物中不能暴露、生成或执行强制表相关能力。"),
-                Gate("hmi-plc-real-symbol-sync", "HMI 绑定必须同步到真实 PLC 符号",
+                    "Read-only online monitoring is a safety redline; never modify objects online through watch tables."),
+                Gate("force-capability-disabled", "Force / force-table capabilities forbidden",
+                    SafetyRedlinesContain(diagnostics, "Force") && SafetyRedlinesContain(diagnostics, "force table"),
+                    "Artifacts must not expose, generate, or execute force-table capabilities."),
+                Gate("hmi-plc-real-symbol-sync", "HMI bindings must sync to real PLC symbols",
                     !HasBlockingObservation(diagnostics, "hmi-plc-sync"),
-                    "所有 HMI tag、控件动态化和事件目标必须来自真实 PLC tag 或 DB 成员，不能凭空绑定 M 点。"),
-                Gate("hmi-action-api-readback", "HMI 导航/弹窗/事件 API 必须临时工程发现并读回",
+                    "All HMI tags, control dynamizations, and event targets must reference real PLC tags or DB members; never invent M bits."),
+                Gate("hmi-action-api-readback", "HMI navigation/popup/event APIs require temporary-project discovery and readback",
                     !HasBlockingObservation(diagnostics, "hmi-action-api-discovery"),
-                    "WinCC Unified 事件 API 不能只靠猜测脚本；需要临时项目发现、应用、读回和 SyntaxCheck 证据。"),
-                Gate("temporary-tia-project-proof", "写入型能力需要临时 TIA 工程证据",
+                    "WinCC Unified event APIs must not rely on guessed scripts; require temporary-project discovery, apply, readback, and SyntaxCheck evidence."),
+                Gate("temporary-tia-project-proof", "Write capabilities require temporary TIA project evidence",
                     HasTemporaryProjectProof(suiteRoot, diagnostics, runbook),
-                    "外发前至少要保留临时 TIA V21 工程导入、读回、SyntaxCheck 或编译诊断证据。"),
-                Gate("delivery-package-sync-controlled", "交付包同步必须显式授权",
-                    SafetyRedlinesContain(diagnostics, "交付包"),
-                    "代码侧可以继续优化，但同步到交付文件夹必须有明确许可并重新跑验收。")
+                    "Retain temporary TIA V21 project import, readback, SyntaxCheck, or compile-diagnostic evidence before release."),
+                Gate("delivery-package-sync-controlled", "Delivery-package sync requires explicit authorization",
+                    SafetyRedlinesContain(diagnostics, "delivery package"),
+                    "Code improvements may continue, but syncing to the delivery package requires explicit approval and re-running acceptance.")
             };
 
             var gaps = new JsonArray(gates
@@ -155,24 +155,24 @@ namespace TiaMcpServer.ModelContextProtocol
             var runbookJson = runbook.ToJsonString();
             return classicPreflightOk &&
                    (suiteJson.IndexOf("temporary", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    suiteJson.IndexOf("临时", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    suiteJson.IndexOf("temporary", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     runbookJson.IndexOf("temporary", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    runbookJson.IndexOf("临时", StringComparison.OrdinalIgnoreCase) >= 0);
+                    runbookJson.IndexOf("temporary", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
         private static string BuildNextAction(string id)
         {
             return id switch
             {
-                "offline-release-suite" => "重新运行 offline release suite，确保 OK=true 后再进入交付判断。",
-                "no-failed-items" => "逐项修复 diagnostics.failedItems，必要时补充失败降级说明和测试。",
-                "online-monitoring-read-only" => "重新运行在线监视安全自测，确认没有在线写值、监控表修改和 Force 能力。",
-                "force-capability-disabled" => "补齐 Force/强制表禁止策略，并在自测中验证不会暴露相关工具。",
-                "hmi-plc-real-symbol-sync" => "为 HMI 模板提供真实 PLC tag/DB 成员映射，重新跑 PLC-HMI 同步预检。",
-                "hmi-action-api-readback" => "用临时 TIA V21 工程发现 WinCC Unified 事件 API，应用后读回并保留 SyntaxCheck 证据。",
-                "temporary-tia-project-proof" => "补跑临时 TIA 工程导入、读回、SyntaxCheck/编译诊断，保存报告路径。",
-                "delivery-package-sync-controlled" => "等待明确授权后再同步交付包，并同步后重新跑 release suite。",
-                _ => "补齐该门禁要求的证据后重新生成 readiness gate。"
+                "offline-release-suite" => "Re-run the offline release suite and confirm OK=true before evaluating release readiness.",
+                "no-failed-items" => "Fix each item in diagnostics.failedItems; add degradation notes and tests where needed.",
+                "online-monitoring-read-only" => "Re-run online monitoring safety self-checks confirming no online writes, watch-table edits, or Force capabilities.",
+                "force-capability-disabled" => "Complete the Force/force-table block policy and verify tests confirm no related tools are exposed.",
+                "hmi-plc-real-symbol-sync" => "Provide real PLC tag/DB member mappings for HMI templates and re-run PLC-HMI sync precheck.",
+                "hmi-action-api-readback" => "Discover WinCC Unified event APIs on a temporary TIA V21 project, read back after applying, and retain SyntaxCheck evidence.",
+                "temporary-tia-project-proof" => "Run temporary TIA project import, readback, and SyntaxCheck/compile diagnostics, and save the report path.",
+                "delivery-package-sync-controlled" => "Wait for explicit approval before syncing the delivery package, then re-run the release suite.",
+                _ => "Collect the evidence required by this gate and regenerate the readiness gate."
             };
         }
     }

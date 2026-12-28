@@ -15,52 +15,52 @@
         {
           "name": "Active",
           "datatype": "Bool",
-          "commentZhCn": "运行/激活标志"
+          "commentZhCn": "Run/active flag"
         },
         {
           "name": "Ready",
           "datatype": "Bool",
-          "commentZhCn": "就绪标志（可启动）"
+          "commentZhCn": "Ready flag (can start)"
         },
         {
           "name": "Error",
           "datatype": "Bool",
-          "commentZhCn": "故障标志"
+          "commentZhCn": "Fault flag"
         },
         {
           "name": "Warning",
           "datatype": "Bool",
-          "commentZhCn": "警告标志"
+          "commentZhCn": "Warning flag"
         },
         {
           "name": "State",
           "datatype": "Int",
           "startValue": "0",
-          "commentZhCn": "状态码（0=空闲，>0=各工作状态）"
+          "commentZhCn": "State code (0=idle, >0=operating states)"
         },
         {
           "name": "ErrorCode",
           "datatype": "Int",
           "startValue": "0",
-          "commentZhCn": "故障代码（0=无故障）"
+          "commentZhCn": "Fault code (0=no fault)"
         },
         {
           "name": "Setpoint",
           "datatype": "Real",
           "startValue": "0.0",
-          "commentZhCn": "设定值"
+          "commentZhCn": "Setpoint"
         },
         {
           "name": "Actual",
           "datatype": "Real",
           "startValue": "0.0",
-          "commentZhCn": "实际值"
+          "commentZhCn": "Actual value"
         },
         {
           "name": "Output",
           "datatype": "Real",
           "startValue": "0.0",
-          "commentZhCn": "输出值"
+          "commentZhCn": "Output value"
         }
       ]
     }
@@ -73,25 +73,25 @@
         {
           "name": "Status",
           "datatype": "\"UDT_BasicStatus\"",
-          "commentZhCn": "设备状态结构（引用 UDT_BasicStatus）"
+          "commentZhCn": "Device status structure (references UDT_BasicStatus)"
         },
         {
           "name": "EnableRequest",
           "datatype": "Bool",
           "startValue": "false",
-          "commentZhCn": "使能请求（来自 HMI/上位）"
+          "commentZhCn": "Enable request (from HMI/SCADA)"
         },
         {
           "name": "ResetRequest",
           "datatype": "Bool",
           "startValue": "false",
-          "commentZhCn": "复位请求（来自 HMI/上位）"
+          "commentZhCn": "Reset request (from HMI/SCADA)"
         },
         {
           "name": "CycleCounter",
           "datatype": "DInt",
           "startValue": "0",
-          "commentZhCn": "循环计数器（每周期 +1，用于心跳/诊断）"
+          "commentZhCn": "Cycle counter (+1 per scan, for heartbeat/diagnostics)"
         }
       ]
     }
@@ -154,7 +154,7 @@
   ],
   "hmiScreens": [
     {
-      "screenName": "主画面",
+      "screenName": "MainScreen",
       "width": 800,
       "height": 480,
       "designJson": {
@@ -179,7 +179,7 @@
             "top": 14,
             "width": 500,
             "height": 28,
-            "text": "启停控制",
+            "text": "Start/Stop Control",
             "properties": {
               "ForeColor": "#ffffff"
             },
@@ -194,7 +194,7 @@
             "top": 120,
             "width": 160,
             "height": 64,
-            "text": "启动",
+            "text": "Start",
             "properties": {
               "BackColor": "#2e7d32",
               "ForeColor": "#ffffff"
@@ -207,7 +207,7 @@
             "top": 120,
             "width": 160,
             "height": 64,
-            "text": "停止",
+            "text": "Stop",
             "properties": {
               "BackColor": "#c62828",
               "ForeColor": "#ffffff"
@@ -231,7 +231,7 @@
             "top": 128,
             "width": 160,
             "height": 24,
-            "text": "运行",
+            "text": "Running",
             "properties": {
               "ForeColor": "#000000"
             },

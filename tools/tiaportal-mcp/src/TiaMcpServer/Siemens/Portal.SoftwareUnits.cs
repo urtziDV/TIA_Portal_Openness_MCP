@@ -25,7 +25,7 @@ namespace TiaMcpServer.Siemens
 
         private static bool IsSoftwareUnitsSegment(string segment)
             => segment.Equals(SoftwareUnitsRoot, StringComparison.OrdinalIgnoreCase)
-               || segment.Equals("软件单元", StringComparison.OrdinalIgnoreCase);
+               || segment.Equals("Unidades de software", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>The units of a PLC software. failure is set when the provider or the collection
         /// could not be read, so "could not read" is never reported as "has no units".</summary>

@@ -4,8 +4,7 @@ Thanks for taking the time. This project is maintained by a working commissionin
 engineer, so the bar for a change is simple: **does it help someone drive a real
 TIA Portal project without clicking through the UI?**
 
-Issues, bug reports and PRs are all welcome, in **English or Chinese** — both are
-read. 中英文皆可，随便哪种都行。
+Issues, bug reports and PRs are all welcome in **English or Spanish**.
 
 ---
 
@@ -79,7 +78,7 @@ Issue — that offer is taken seriously and answered.
    the PR. An honest "untested on V19" is far more useful than silence.
 4. Match the surrounding style. This is a mixed C# / PowerShell / docs repo; each
    part already has a convention.
-5. Update the docs you invalidate — `docs/`, `手册/`, and
+5. Update the docs you invalidate — `docs/`, `manual/`, and
    `tools/tiaportal-mcp/skill/SKILL.md` (the tool spec) are part of the product,
    not an afterthought.
 6. Add a `CHANGELOG.md` entry for user-visible changes.
@@ -94,14 +93,12 @@ customer data.
 
 ## Encoding traps (this bites everyone once)
 
-This repo is edited on Chinese Windows, and text encoding is the most common cause
-of a "mysteriously broken" file:
+Text encoding is the most common cause of a "mysteriously broken" file on Windows:
 
 - `.s7dcl` and Openness XML must be saved as **UTF-8 *with* BOM**.
 - `.scl` must be **UTF-8 *without* BOM**.
-- `.ps1` scripts that contain Chinese text must be **UTF-8 with BOM**, otherwise
-  Windows PowerShell 5.1 silently swallows a line ending and eats the next line
-  into a comment.
+- `.ps1` scripts that contain non-ASCII text must be **UTF-8 with BOM**, otherwise
+  Windows PowerShell 5.1 may misparse line endings or comments.
 - Do not "fix" mojibake by rewriting the text — check the encoding first.
 
 ---

@@ -265,7 +265,7 @@ namespace TiaMcpServer.ModelContextProtocol
                     }
                     catch
                     {
-                        // RDF内容可能是二进制或局部编码，离线学习只记录可读线索。
+                        // RDF content may be binary or partially encoded; offline inspection records readable clues only.
                     }
                 }
             }
@@ -321,25 +321,25 @@ namespace TiaMcpServer.ModelContextProtocol
         {
             var list = new JsonArray
             {
-                "HMI模板应用前必须先从TIA读回PLC变量表/DB成员，逐项匹配RequiredTags.PlcTag；未匹配则拒绝绑定。",
-                "按钮、输入框、状态文本应分开验证：按钮检查事件脚本引用的HMI变量，IOField检查ProcessValue绑定，状态文本检查Visible/颜色等动态化。",
-                "参考项目runtime RDF只用于学习画面规模、faceplate数量和控件关键词，不直接复制为模板，避免不可维护和版本耦合。",
-                "全局库对象级复用下一步走ProbeGlobalLibrary只读读回，再在临时项目验证导入MasterCopy/Type，不直接对真实项目导入。"
+                "Before applying an HMI template, read back PLC tag tables/DB members from TIA and match each RequiredTags.PlcTag; reject bindings that do not match.",
+                "Validate buttons, input fields, and status text separately: check event-script tag references on buttons, ProcessValue bindings on IOFields, and Visible/color dynamization on status text.",
+                "Use reference-project runtime RDF only to study screen scale, faceplate counts, and control keywords; do not copy directly as templates to avoid version coupling and maintenance debt.",
+                "For global-library object reuse, run ProbeGlobalLibrary read-only first, then verify MasterCopy/Type import in a temporary project — never import straight into a real project."
             };
 
             if ((referenceHints["screenRdfCount"]?.GetValue<int>() ?? 0) > 0)
             {
-                list.Add("参考项目包含大量screen RDF，建议把常见页面拆成总览、设备单元、PID面板、报警/趋势、维护诊断五类模板。");
+                list.Add("The reference project contains many screen RDFs; split common pages into five template classes: overview, device unit, PID panel, alarms/trends, and maintenance diagnostics.");
             }
 
             if ((referenceHints["faceplateRdfCount"]?.GetValue<int>() ?? 0) > 0)
             {
-                list.Add("参考项目包含faceplate RDF，HMI模板体系应优先补充faceplate级别的参数接口和实例化规则。");
+                list.Add("The reference project contains faceplate RDFs; prioritize faceplate-level parameter interfaces and instantiation rules in the HMI template system.");
             }
 
             if (templates.Count > 0)
             {
-                list.Add("当前JSON模板已有RequiredTags/Dynamizations/Actions骨架，可以作为商业版模板契约；下一步应增加版本号、控件能力矩阵、PLC同步预检报告。");
+                list.Add("The current JSON template already has RequiredTags/Dynamizations/Actions skeletons suitable as a commercial contract; add version numbers, a control capability matrix, and PLC sync precheck reports next.");
             }
 
             return list;

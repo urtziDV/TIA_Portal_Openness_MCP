@@ -6,8 +6,8 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 发布运行手册构建器。
-    /// 面向第一次拿到项目/交付包的人，说明先跑什么、怎么看报告、哪些安全红线不能碰。
+    /// Release runbook builder.
+    /// Guides first-time recipients through what to run first, how to read reports, and which safety redlines must not be crossed.
     /// </summary>
     public static class ReleaseRunbookBuilder
     {
@@ -47,11 +47,11 @@ namespace TiaMcpServer.ModelContextProtocol
                 },
                 ["handoffChecklist"] = new JsonArray
                 {
-                    "确认 D:\\app\\TIA21\\Portal V21\\PublicAPI\\V21\\net48 可用。",
-                    "确认当前 Windows 用户属于 Siemens TIA Openness 组。",
-                    "先跑 offline release suite，再看 diagnostics 和 runbook。",
-                    "真实工程写入前必须先用临时 TIA 工程验证导入、读回、SyntaxCheck/编译诊断。",
-                    "交付包只有在明确允许时才同步更新。"
+                    "Confirm D:\\app\\TIA21\\Portal V21\\PublicAPI\\V21\\net48 is available.",
+                    "Confirm the current Windows user belongs to the Siemens TIA Openness group.",
+                    "Run the offline release suite first, then inspect diagnostics and runbook.",
+                    "Before writing to real projects, verify import, readback, and SyntaxCheck/compile diagnostics on a temporary TIA project.",
+                    "Sync the delivery package only when explicitly approved."
                 },
                 ["safetyRedlines"] = diagnostics["safetyRedlines"]?.DeepClone() ?? new JsonArray(),
                 ["currentKnownBlocks"] = new JsonArray(observations

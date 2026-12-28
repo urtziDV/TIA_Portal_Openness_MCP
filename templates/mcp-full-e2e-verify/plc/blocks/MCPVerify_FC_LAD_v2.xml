@@ -60,7 +60,7 @@
           <MultilingualTextItem ID="2" CompositionName="Items">
             <AttributeList>
               <Culture>zh-CN</Culture>
-              <Text>MCP 验证 v2: Eq/Ne/Le/Ge/Sub/Mul/Div/Mod/Convert + 取反触点</Text>
+              <Text>MCP Verify v2: Eq/Ne/Le/Ge/Sub/Mul/Div/Mod/Convert + negated contact</Text>
             </AttributeList>
           </MultilingualTextItem>
         </ObjectList>
@@ -337,8 +337,8 @@
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
         <ObjectList>
-          <MultilingualText ID="31" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="32" CompositionName="Items"><AttributeList><Culture>zh-CN</Culture><Text>取反触点: A AND NOT B -&gt; O_NEG</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
-          <MultilingualText ID="33" CompositionName="Title"><ObjectList><MultilingualTextItem ID="34" CompositionName="Items"><AttributeList><Culture>zh-CN</Culture><Text>N10-取反触点</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+          <MultilingualText ID="31" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="32" CompositionName="Items"><AttributeList><Culture>zh-CN</Culture><Text>Negated contact: A AND NOT B -&gt; O_NEG</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+          <MultilingualText ID="33" CompositionName="Title"><ObjectList><MultilingualTextItem ID="34" CompositionName="Items"><AttributeList><Culture>zh-CN</Culture><Text>N10-Negated contact</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
         </ObjectList>
       </SW.Blocks.CompileUnit>
 
@@ -347,7 +347,7 @@
           <MultilingualTextItem ID="36" CompositionName="Items">
             <AttributeList>
               <Culture>zh-CN</Culture>
-              <Text>MCP LAD 原生指令验证 v2</Text>
+              <Text>MCP native LAD instruction verification v2</Text>
             </AttributeList>
           </MultilingualTextItem>
         </ObjectList>

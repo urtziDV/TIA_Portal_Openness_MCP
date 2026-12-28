@@ -6,49 +6,51 @@ using TiaMcpServer.ModelContextProtocol;
 namespace TiaMcpServer.Tests
 {
     /// <summary>
-    /// PR #41：画面工具原来只读 HMI 软件根上的 Screens，放进画面分组（Unified 的 ScreenGroups，
-    /// 经典 HMI 的 ScreenFolder/Folders）里的画面列不出、按名找不到、导不出，只报一句「找不到」。
-    /// 这里用和 Openness 同形的假对象喂遍历器，两种对象模型都喂。
+    /// PR #41: screen tools previously only read root Screens on HMI software. Screens inside
+    /// groups (Unified ScreenGroups, classic HMI ScreenFolder/Folders) could not be listed, found,
+    /// or exported, reporting only "not found". Feeds synthetic objects matching both Openness models.
     /// </summary>
     internal static class HmiScreenWalkTests
     {
         internal static void Run(Action<bool, string> check)
         {
-            // Unified：根 Screens + ScreenGroups，分组下再套 Groups（两层深，同 PR 里的 00_ScreenLayout/PopUps/LogOff）。
+            // Unified: root Screens + ScreenGroups, nested Groups (two levels deep, matching 00_ScreenLayout/PopUps/LogOff).
             var popUps = new FakeGroup("PopUps", new[] { new FakeScreen("LogOff"), new FakeScreen("ModeRequests") });
             var layout = new FakeGroup("00_ScreenLayout", new[] { new FakeScreen("Header") }, groups: new[] { popUps });
             var unified = new FakeUnifiedSoftware(new[] { new FakeScreen("Main") }, new[] { layout });
 
             var names = HmiScreenWalk.ListNames(unified);
             check(names.SequenceEqual(new[] { "Main", "Header", "LogOff", "ModeRequests" }),
-                "Unified：根画面 + 两层分组里的画面都要列出来（实际：" + string.Join(",", names) + "）");
+                "Unified: root screens and two-level nested grouped screens must all be listed (got: " + string.Join(",", names) + ")");
             check(HmiScreenWalk.FindByName(unified, "LogOff") is FakeScreen s1 && s1.Name == "LogOff",
-                "Unified：两层分组深处的画面要能按名找到");
+                "Unified: screen nested two levels deep must be found by name");
             check(HmiScreenWalk.FindByName(unified, "logoff") is FakeScreen,
-                "按名查找保持大小写不敏感（与原 TryFindByNameInCollection 一致）");
+                "name lookup remains case-insensitive (matching original TryFindByNameInCollection)");
 
-            // 经典 HMI：根上的 ScreenFolder 是单个文件夹对象，子文件夹在 Folders 里。
+            // Classic HMI: root ScreenFolder is a single folder object, with subfolders under Folders.
             var sub = new FakeFolder(new[] { new FakeScreen("Alarms") });
             var classic = new FakeClassicTarget(new FakeFolder(new[] { new FakeScreen("Root") }, new[] { sub }));
             check(HmiScreenWalk.ListNames(classic).SequenceEqual(new[] { "Root", "Alarms" }),
-                "经典 HMI：ScreenFolder 及其子文件夹里的画面都要列出来");
-            check(HmiScreenWalk.FindByName(classic, "Alarms") != null, "经典 HMI：子文件夹里的画面要能按名找到");
+                "Classic HMI: screens in ScreenFolder and subfolders must all be listed");
+            check(HmiScreenWalk.FindByName(classic, "Alarms") != null, "Classic HMI: screen in subfolder must be found by name");
 
-            // 反向哨兵：不存在的名字必须是 null，不能把「随便返回一个」当找到。
+            // Reverse sentinels: missing names must return null.
             check(HmiScreenWalk.FindByName(unified, "PopUps") == null,
-                "分组本身的名字不许被当成画面找到");
-            check(HmiScreenWalk.FindByName(unified, "NoSuchScreen") == null, "不存在的画面必须返回 null");
+                "group names must not be returned as screens");
+            check(HmiScreenWalk.FindByName(unified, "NoSuchScreen") == null, "missing screen must return null");
 
-            // 读属性炸了：保持原契约——列表尽力而为、查找当「找不到」，都不往外抛。
+            // Exception during enumeration: best-effort list, null lookup, never throw.
             var broken = new FakeThrowingSoftware();
-            check(HmiScreenWalk.ListNames(broken).SequenceEqual(new[] { "Main" }), "枚举中途抛异常时列表返回已读到的部分而不是抛出");
-            check(HmiScreenWalk.FindByName(broken, "Other") == null, "枚举中途抛异常时查找返回 null 而不是抛出");
+            check(HmiScreenWalk.ListNames(broken).SequenceEqual(new[] { "Main" }),
+                "when enumeration throws mid-way, ListNames returns items collected so far without throwing");
+            check(HmiScreenWalk.FindByName(broken, "Other") == null,
+                "when enumeration throws mid-way, FindByName returns null without throwing");
 
-            // 环：同一个分组对象出现两次（引用相同）不许死循环、不许重复列出。
+            // Cycle: same group instance visited twice must not loop or duplicate entries.
             var loop = new FakeGroup("Loop", new[] { new FakeScreen("Once") });
             loop.Groups = new[] { loop };
             check(HmiScreenWalk.ListNames(new FakeUnifiedSoftware(Array.Empty<FakeScreen>(), new[] { loop })).Count == 1,
-                "分组自引用时只走一次");
+                "self-referencing group is visited only once");
         }
 
         private sealed class FakeScreen

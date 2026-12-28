@@ -27,7 +27,7 @@ FUNCTION_BLOCK "MCPVerify_Mixed_LADSCL"
         edgeMem : Bool;
     END_VAR
 
-    // NET1 LAD — direction interlock (该 LAD: 互锁看能流直观)
+    // NET1 LAD — direction interlock (use LAD: power flow makes interlocks easy to read)
     { S7_Language := "LAD" }
     NETWORK
         RUNG wire#powerrail
@@ -54,7 +54,7 @@ FUNCTION_BLOCK "MCPVerify_Mixed_LADSCL"
         END_RUNG
     END_NETWORK
 
-    // NET3 SCL — arithmetic (该 SCL: 算术更清楚)
+    // NET3 SCL — arithmetic (use SCL: arithmetic is clearer)
     { S7_Language := "SCL" }
     NETWORK
         #Sum := #Va + #Vb;

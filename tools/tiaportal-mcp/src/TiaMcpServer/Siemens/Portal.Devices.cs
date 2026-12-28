@@ -763,10 +763,10 @@ namespace TiaMcpServer.Siemens
             }
 
             var asksSiplus = ContainsAnyKeywordToken("SIPLUS", keyword + " " + preferred);
-            var asksPortrait = ContainsAnyKeywordToken("Portrait 立式", keyword + " " + preferred);
+            var asksPortrait = ContainsAnyKeywordToken("Portrait Vertical", keyword + " " + preferred);
             if (!asksSiplus && ContainsAnyKeywordToken(text, "SIPLUS"))
                 score -= 40;
-            if (!asksPortrait && ContainsAnyKeywordToken(text, "Portrait 立式"))
+            if (!asksPortrait && ContainsAnyKeywordToken(text, "Portrait Vertical"))
                 score -= 25;
 
             return score;

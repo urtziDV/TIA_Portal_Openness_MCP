@@ -58,7 +58,7 @@ namespace TiaMcpServer
 
             var import = McpServer.ImportPlcProgramFromDirectory("PLC_1", importDir, compileAfter: true, stopOnImportFailure: true);
             var compile = McpServer.CompileAndDiagnosePlc("PLC_1");
-            // 三态：ErrorCount==null 表示编译结果没读回来，不是零错误——不放行，但报告和异常文案要和"真有错误"分开。
+            // Three-state: ErrorCount==null means compile result unreadable, not zero errors — do not pass; report distinctly from real errors.
             bool? compileClean = compile.ErrorCount == null ? (bool?)null : compile.ErrorCount.Value == 0;
             if (compileClean == false || (import.Failed?.Any() ?? false))
             {
@@ -199,7 +199,7 @@ namespace TiaMcpServer
         {
             var result = new Dictionary<string, (string DataType, string Address)>(StringComparer.OrdinalIgnoreCase);
             var doc = new XmlDocument();
-            doc.XmlResolver = null; // 安全：禁用外部实体/DTD 解析，防 XXE
+            doc.XmlResolver = null; // Security: disable external entity/DTD resolution to prevent XXE
             doc.Load(exportPath);
             foreach (XmlElement node in doc.GetElementsByTagName("SW.Tags.PlcTag"))
             {
@@ -365,17 +365,17 @@ namespace TiaMcpServer
             var allExportText = string.Join(Environment.NewLine, exportedFiles.Select(p => File.ReadAllText(p, Encoding.UTF8)));
             var checks = new Dictionary<string, bool>
             {
-                ["tagComment"] = allExportText.Contains("启动按钮，HMI或现场按钮写入"),
-                ["ladBlockComment"] = allExportText.Contains("LAD电机控制功能块，包含中文块注释"),
-                ["ladNetworkTitle"] = allExportText.Contains("启动运行自保持"),
-                ["ladNetworkComment"] = allExportText.Contains("启动条件成立时置位运行状态"),
-                ["sclBlockComment"] = allExportText.Contains("SCL计数功能块，包含中文块注释"),
-                ["sclNetworkTitle"] = allExportText.Contains("一秒节拍计数"),
-                ["sclNetworkComment"] = allExportText.Contains("定时器到达后计数加一")
+                ["tagComment"] = allExportText.Contains("Start button, written by HMI or field pushbutton"),
+                ["ladBlockComment"] = allExportText.Contains("LAD motor control function block with block comment"),
+                ["ladNetworkTitle"] = allExportText.Contains("Start run self-hold"),
+                ["ladNetworkComment"] = allExportText.Contains("Set run status when start condition is met"),
+                ["sclBlockComment"] = allExportText.Contains("SCL counter function block with block comment"),
+                ["sclNetworkTitle"] = allExportText.Contains("One-second pulse counter"),
+                ["sclNetworkComment"] = allExportText.Contains("Increment counter when timer elapses")
             };
             var importedBlockNames = import.ImportedBlocks ?? Array.Empty<string>();
             var exportedFileNames = exportedFiles.Select(Path.GetFileNameWithoutExtension).Where(n => !string.IsNullOrWhiteSpace(n)).ToArray();
-            // 三态：ErrorCount==null 表示编译结果没读回来，原来的 ?? 0 会让 passed 直接为 true。
+            // Three-state: ErrorCount==null means compile result unreadable; the old ?? 0 let passed evaluate to true.
             bool? compileClean = compile.ErrorCount == null ? (bool?)null : compile.ErrorCount.Value == 0;
             var otherChecksPassed = importedBlockNames.Any(n => string.Equals(n, "FB1_LAD_Motor", StringComparison.OrdinalIgnoreCase))
                 && importedBlockNames.Any(n => string.Equals(n, "FB2_SCL_Count", StringComparison.OrdinalIgnoreCase))
@@ -387,7 +387,7 @@ namespace TiaMcpServer
             WriteChineseCommentsReport(reportPath, jsonReportPath, projectName, projectDirectory, importDir, exportDir, passed, import, compile, checks, exportedFiles);
             if (!passed)
             {
-                // 只有"其余检查都过、单单编译结果读不回来"才换文案；任何真失败仍走原文案。
+                // Change wording only when every other check passed and only compile result was unreadable.
                 throw new InvalidOperationException(otherChecksPassed && compileClean == null
                     ? "PLC Chinese comments validation NOT verified: compile result unreadable (ErrorCount unavailable). Report: " + reportPath
                     : "PLC Chinese comments validation failed. Report: " + reportPath);
@@ -408,9 +408,9 @@ namespace TiaMcpServer
   <SW.Tags.PlcTagTable ID=""0"">
     <AttributeList><Name>CN_Comment_Tags</Name></AttributeList>
     <ObjectList>
-      <SW.Tags.PlcTag ID=""1"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M30.0</LogicalAddress><Name>CN_Start</Name></AttributeList><ObjectList>{MlText("2", "Comment", "启动按钮，HMI 或现场按钮写入")}</ObjectList></SW.Tags.PlcTag>
-      <SW.Tags.PlcTag ID=""3"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M30.1</LogicalAddress><Name>CN_Stop</Name></AttributeList><ObjectList>{MlText("4", "Comment", "停止按钮，优先切断运行保持")}</ObjectList></SW.Tags.PlcTag>
-      <SW.Tags.PlcTag ID=""5"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M30.2</LogicalAddress><Name>CN_Run</Name></AttributeList><ObjectList>{MlText("6", "Comment", "运行状态输出，供HMI指示灯显示")}</ObjectList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID=""1"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M30.0</LogicalAddress><Name>CN_Start</Name></AttributeList><ObjectList>{MlText("2", "Comment", "Start button, written by HMI or field pushbutton")}</ObjectList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID=""3"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M30.1</LogicalAddress><Name>CN_Stop</Name></AttributeList><ObjectList>{MlText("4", "Comment", "Stop button, overrides run latch")}</ObjectList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID=""5"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M30.2</LogicalAddress><Name>CN_Run</Name></AttributeList><ObjectList>{MlText("6", "Comment", "Run status output for HMI indicator lamp")}</ObjectList></SW.Tags.PlcTag>
     </ObjectList>
   </SW.Tags.PlcTagTable>
 </Document>", Encoding.UTF8);
@@ -425,13 +425,13 @@ namespace TiaMcpServer
       <MemoryLayout>Optimized</MemoryLayout><Name>FB_CN_LAD_Comment</Name><Namespace /><Number>31</Number><ProgrammingLanguage>LAD</ProgrammingLanguage><SetENOAutomatically>false</SetENOAutomatically>
     </AttributeList>
     <ObjectList>
-      {MlText("1", "Comment", "LAD最小中文注释功能块：演示块注释、网络标题和网络注释可导入并读回。")}
+      {MlText("1", "Comment", "Minimal LAD block demonstrating multilingual block comment, network title, and network comment round-trip.")}
       <SW.Blocks.CompileUnit ID=""3"" CompositionName=""CompileUnits"">
         <AttributeList>
           <NetworkSource><FlgNet xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5""><Parts><Access Scope=""LocalVariable"" UId=""21""><Symbol UId=""22""><Component Name=""Start"" UId=""23"" /></Symbol></Access><Access Scope=""LocalVariable"" UId=""24""><Symbol UId=""25""><Component Name=""Stop"" UId=""26"" /></Symbol></Access><Access Scope=""LocalVariable"" UId=""27""><Symbol UId=""28""><Component Name=""Run"" UId=""29"" /></Symbol></Access><Part Name=""Contact"" UId=""30"" /><Part Name=""Contact"" UId=""31""><Negated Name=""operand"" /></Part><Part Name=""Coil"" UId=""32"" /></Parts><Wires><Wire><Powerrail /><NameCon UId=""30"" Name=""in"" /></Wire><Wire><IdentCon UId=""21"" /><NameCon UId=""30"" Name=""operand"" /></Wire><Wire><NameCon UId=""30"" Name=""out"" /><NameCon UId=""31"" Name=""in"" /></Wire><Wire><IdentCon UId=""24"" /><NameCon UId=""31"" Name=""operand"" /></Wire><Wire><NameCon UId=""31"" Name=""out"" /><NameCon UId=""32"" Name=""in"" /></Wire><Wire><IdentCon UId=""27"" /><NameCon UId=""32"" Name=""operand"" /></Wire></Wires></FlgNet></NetworkSource>
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
-        <ObjectList>{MlText("4", "Comment", "按下启动并且没有停止时，置位运行状态。")}{MlText("5", "Title", "启动保持回路")}</ObjectList>
+        <ObjectList>{MlText("4", "Comment", "Set run status when start is pressed and stop is inactive.")}{MlText("5", "Title", "Start Latch Circuit")}</ObjectList>
       </SW.Blocks.CompileUnit>
     </ObjectList>
   </SW.Blocks.FB>
@@ -451,8 +451,8 @@ namespace TiaMcpServer
       <MemoryLayout>Optimized</MemoryLayout><Name>FC_CN_SCL_Comment</Name><Namespace /><Number>32</Number><ProgrammingLanguage>SCL</ProgrammingLanguage><SetENOAutomatically>false</SetENOAutomatically>
     </AttributeList>
     <ObjectList>
-      {MlText("1", "Comment", "SCL最小中文注释功能：演示SCL网络中文标题和中文注释。")}
-      <SW.Blocks.CompileUnit ID=""3"" CompositionName=""CompileUnits""><AttributeList><NetworkSource><StructuredText xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v4"">{st}</StructuredText></NetworkSource><ProgrammingLanguage>SCL</ProgrammingLanguage></AttributeList><ObjectList>{MlText("4", "Comment", "将输入计数限制在0到100之间，避免HMI显示越界值。")}{MlText("5", "Title", "计数值限幅")}</ObjectList></SW.Blocks.CompileUnit>
+      {MlText("1", "Comment", "Minimal SCL block demonstrating multilingual network title and comment.")}
+      <SW.Blocks.CompileUnit ID=""3"" CompositionName=""CompileUnits""><AttributeList><NetworkSource><StructuredText xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v4"">{st}</StructuredText></NetworkSource><ProgrammingLanguage>SCL</ProgrammingLanguage></AttributeList><ObjectList>{MlText("4", "Comment", "Clamp input count between 0 and 100 to prevent out-of-range HMI display.")}{MlText("5", "Title", "Count Limit Clamp")}</ObjectList></SW.Blocks.CompileUnit>
     </ObjectList>
   </SW.Blocks.FC>
 </Document>", Encoding.UTF8);
@@ -531,11 +531,11 @@ namespace TiaMcpServer
   <SW.Tags.PlcTagTable ID=""0"">
     <AttributeList><Name>Motor_IO_Tags</Name></AttributeList>
     <ObjectList>
-      <SW.Tags.PlcTag ID=""1"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M0.0</LogicalAddress><Name>Motor_Start</Name></AttributeList><ObjectList>{MlText("101", "Comment", "启动按钮，HMI或现场按钮写入")}</ObjectList></SW.Tags.PlcTag>
-      <SW.Tags.PlcTag ID=""2"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M0.1</LogicalAddress><Name>Motor_Stop</Name></AttributeList><ObjectList>{MlText("102", "Comment", "停止按钮，优先切断运行保持")}</ObjectList></SW.Tags.PlcTag>
-      <SW.Tags.PlcTag ID=""3"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M0.2</LogicalAddress><Name>Motor_Run</Name></AttributeList><ObjectList>{MlText("103", "Comment", "运行状态输出，供HMI指示灯显示")}</ObjectList></SW.Tags.PlcTag>
-      <SW.Tags.PlcTag ID=""4"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M0.3</LogicalAddress><Name>Motor_Fault</Name></AttributeList><ObjectList>{MlText("104", "Comment", "故障状态输入，触发运行复位")}</ObjectList></SW.Tags.PlcTag>
-      <SW.Tags.PlcTag ID=""5"" CompositionName=""Tags""><AttributeList><DataTypeName>Int</DataTypeName><LogicalAddress>%MW2</LogicalAddress><Name>Counter</Name></AttributeList><ObjectList>{MlText("105", "Comment", "一秒节拍累计值，供HMI数值框显示")}</ObjectList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID=""1"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M0.0</LogicalAddress><Name>Motor_Start</Name></AttributeList><ObjectList>{MlText("101", "Comment", "Start button, written by HMI or field pushbutton")}</ObjectList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID=""2"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M0.1</LogicalAddress><Name>Motor_Stop</Name></AttributeList><ObjectList>{MlText("102", "Comment", "Stop button, overrides run latch")}</ObjectList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID=""3"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M0.2</LogicalAddress><Name>Motor_Run</Name></AttributeList><ObjectList>{MlText("103", "Comment", "Run status output for HMI indicator lamp")}</ObjectList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID=""4"" CompositionName=""Tags""><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M0.3</LogicalAddress><Name>Motor_Fault</Name></AttributeList><ObjectList>{MlText("104", "Comment", "Fault status input, triggers run reset")}</ObjectList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID=""5"" CompositionName=""Tags""><AttributeList><DataTypeName>Int</DataTypeName><LogicalAddress>%MW2</LogicalAddress><Name>Counter</Name></AttributeList><ObjectList>{MlText("105", "Comment", "One-second pulse accumulator for HMI numeric display")}</ObjectList></SW.Tags.PlcTag>
     </ObjectList>
   </SW.Tags.PlcTagTable>
 </Document>", Encoding.UTF8);
@@ -641,7 +641,7 @@ namespace TiaMcpServer
       <SetENOAutomatically>false</SetENOAutomatically>
     </AttributeList>
     <ObjectList>
-      <MultilingualText ID=""A1"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""A2"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>LAD电机控制功能块，包含中文块注释、网络标题和网络说明。</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+      <MultilingualText ID=""A1"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""A2"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>LAD motor control function block with block comment, network titles, and network descriptions.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
       <SW.Blocks.CompileUnit ID=""1"" CompositionName=""CompileUnits"">
         <AttributeList>
           <NetworkSource>
@@ -667,8 +667,8 @@ namespace TiaMcpServer
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
         <ObjectList>
-          <MultilingualText ID=""A3"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""A4"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>启动条件成立时置位运行状态。</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
-          <MultilingualText ID=""A5"" CompositionName=""Title""><ObjectList><MultilingualTextItem ID=""A6"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>启动运行自保持</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+          <MultilingualText ID=""A3"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""A4"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>Set run status when start condition is met.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+          <MultilingualText ID=""A5"" CompositionName=""Title""><ObjectList><MultilingualTextItem ID=""A6"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>Start run self-hold</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
         </ObjectList>
       </SW.Blocks.CompileUnit>
       <SW.Blocks.CompileUnit ID=""2"" CompositionName=""CompileUnits"">
@@ -702,8 +702,8 @@ namespace TiaMcpServer
           <ProgrammingLanguage>LAD</ProgrammingLanguage>
         </AttributeList>
         <ObjectList>
-          <MultilingualText ID=""A7"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""A8"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>停止、故障或手动使能取消时复位运行状态。</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
-          <MultilingualText ID=""A9"" CompositionName=""Title""><ObjectList><MultilingualTextItem ID=""AA"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>停止故障复位</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+          <MultilingualText ID=""A7"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""A8"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>Reset run status on stop, fault, or manual enable removal.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+          <MultilingualText ID=""A9"" CompositionName=""Title""><ObjectList><MultilingualTextItem ID=""AA"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>Stop and fault reset</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
         </ObjectList>
       </SW.Blocks.CompileUnit>
     </ObjectList>
@@ -874,14 +874,14 @@ namespace TiaMcpServer
       <MemoryLayout>Optimized</MemoryLayout><Name>FB2_SCL_Count</Name><Namespace /><Number>2</Number><ProgrammingLanguage>SCL</ProgrammingLanguage><SetENOAutomatically>false</SetENOAutomatically>
     </AttributeList>
     <ObjectList>
-      <MultilingualText ID=""B1"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""B2"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>SCL计数功能块，包含中文块注释、网络标题和网络说明。</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+      <MultilingualText ID=""B1"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""B2"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>SCL counter function block with block comment, network title, and network description.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
       <SW.Blocks.CompileUnit ID=""1"" CompositionName=""CompileUnits"">
         <AttributeList><NetworkSource><StructuredText xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v4"">
 {st}
         </StructuredText></NetworkSource><ProgrammingLanguage>SCL</ProgrammingLanguage></AttributeList>
         <ObjectList>
-          <MultilingualText ID=""B3"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""B4"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>定时器到达后计数加一，达到上限后清零。</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
-          <MultilingualText ID=""B5"" CompositionName=""Title""><ObjectList><MultilingualTextItem ID=""B6"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>一秒节拍计数</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+          <MultilingualText ID=""B3"" CompositionName=""Comment""><ObjectList><MultilingualTextItem ID=""B4"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>Increment counter when timer elapses; reset to zero at upper limit.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+          <MultilingualText ID=""B5"" CompositionName=""Title""><ObjectList><MultilingualTextItem ID=""B6"" CompositionName=""Items""><AttributeList><Culture>zh-CN</Culture><Text>One-second pulse counter</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
         </ObjectList>
       </SW.Blocks.CompileUnit>
     </ObjectList>

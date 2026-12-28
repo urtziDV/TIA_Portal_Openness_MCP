@@ -9,8 +9,8 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 发布级离线总验收套件。
-    /// 用于交付/商用前一条命令验证核心离线能力和在线安全红线，不连接 TIA Portal，不修改工程。
+    /// Release-grade offline master acceptance suite.
+    /// Verifies core offline capabilities and online safety redlines in one command without connecting to TIA Portal or modifying projects.
     /// </summary>
     public static class OfflineReleaseValidationSuite
     {
@@ -35,7 +35,7 @@ namespace TiaMcpServer.ModelContextProtocol
             var classicSuite = ClassicHmiOfflineValidationSuite.Run(Path.Combine(suiteDir, "classic_hmi"));
             var classicImportPreflight = ClassicHmiTemporaryImportPreflightSuite.Run(workspaceRoot, Path.Combine(suiteDir, "classic_hmi_temporary_import_preflight"));
             var plcSymbolProbe = PlcSymbolManifestBuilder.RunProbe(Path.Combine(suiteDir, "plc_symbol_manifest"));
-            // 发布闸必须跑真的执行 JSON 构建检查：以前这里不传委托，等于把「没报错」当成「验过了」，对外发版从没验过这条路径。
+            // Release gate must run a real execution-JSON build check: previously omitting the delegate treated "no errors" as "verified".
             var hmiLayout = HmiTemplateLayoutAnalyzer.AnalyzeDirectory(hmiTemplateDir, HmiTemplateLayoutAnalyzer.ExecutionJsonBuilds);
             WriteJsonAndMarkdown(
                 hmiLayout,
@@ -47,14 +47,14 @@ namespace TiaMcpServer.ModelContextProtocol
             var safety = BuildSafetyResult();
 
             var items = new JsonArray(
-                SuiteItem("plc-builder-offline-suite", "PLC Builder 离线套件", plcSuite),
-                SuiteItem("classic-hmi-offline-suite", "Classic HMI 离线套件", classicSuite),
-                SuiteItem("classic-hmi-temporary-import-preflight", "Classic HMI 临时导入预检", classicImportPreflight),
-                SuiteItem("plc-symbol-manifest-probe", "PLC 符号清单提取探针", plcSymbolProbe),
-                SuiteItem("unified-hmi-template-layout", "Unified HMI 模板布局 QA", hmiLayout),
-                SuiteItem("hmi-action-script-recipe", "HMI 动作脚本配方探针", hmiAction),
-                SuiteItem("hmi-template-plc-sync-precheck", "Unified HMI 模板 PLC 符号同步预检", hmiPlcSync),
-                SuiteItem("online-monitoring-safety", "在线监视安全红线自检", safety));
+                SuiteItem("plc-builder-offline-suite", "PLC Builder offline suite", plcSuite),
+                SuiteItem("classic-hmi-offline-suite", "Classic HMI offline suite", classicSuite),
+                SuiteItem("classic-hmi-temporary-import-preflight", "Classic HMI temporary import preflight", classicImportPreflight),
+                SuiteItem("plc-symbol-manifest-probe", "PLC symbol manifest probe", plcSymbolProbe),
+                SuiteItem("unified-hmi-template-layout", "Unified HMI template layout QA", hmiLayout),
+                SuiteItem("hmi-action-script-recipe", "HMI action script recipe probe", hmiAction),
+                SuiteItem("hmi-template-plc-sync-precheck", "Unified HMI template PLC symbol sync precheck", hmiPlcSync),
+                SuiteItem("online-monitoring-safety", "Online monitoring safety redline check", safety));
 
             var ok = items.OfType<JsonObject>().All(x => x["ok"]?.GetValue<bool>() == true);
             var root = new JsonObject
@@ -67,9 +67,9 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["ok"] = ok,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "发布级离线验收：不连接 TIA Portal，不打开工程，不导入 PLC/HMI 对象。",
-                    ["write"] = "只写 reports 目录下的套件文件和报告，不修改工程、reference 或交付包。",
-                    ["online"] = "在线监视仅执行静态安全自检，确认没有 Force 工具并保留只读红线。"
+                    ["tia"] = "Release-grade offline acceptance: does not connect to TIA Portal, open projects, or import PLC/HMI objects.",
+                    ["write"] = "Writes only suite files and reports under the reports directory; does not modify any project, reference, or delivery package.",
+                    ["online"] = "Online monitoring performs static safety self-checks only, confirming no Force tools exist and read-only redlines hold."
                 },
                 ["items"] = items,
                 ["plcSuite"] = plcSuite,
@@ -239,9 +239,9 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 发布级离线验收，不连接 TIA Portal，不打开工程，不导入 PLC/HMI 对象。");
-            md.AppendLine("- 只写 reports 目录下的套件文件和报告，不修改工程、reference 或交付包。");
-            md.AppendLine("- 在线监视仅执行静态安全自检，确认无 Force 工具并保留只读红线。");
+            md.AppendLine("- Release-grade offline acceptance: does not connect to TIA Portal, open projects, or import PLC/HMI objects.");
+            md.AppendLine("- Writes only suite files and reports under the reports directory; does not modify any project, reference, or delivery package.");
+            md.AppendLine("- Online monitoring performs static safety self-checks only, confirming no Force tools exist and read-only redlines hold.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);
@@ -260,7 +260,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             md.AppendLine();
             md.AppendLine("## Next Validation");
-            md.AppendLine("- 该套件通过后，下一步仍需执行临时 TIA 工程导入/读回/编译诊断，补齐真实 Openness 验证链。");
+            md.AppendLine("- After this suite passes, still run temporary TIA project import/readback/compile-diagnose to complete real Openness verification.");
             return md.ToString();
         }
     }

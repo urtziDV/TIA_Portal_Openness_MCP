@@ -1,21 +1,21 @@
-# MCP Full E2E Verify（验证素材）
+# MCP Full E2E Verify (Verification Assets)
 
-本目录提供 **LAD / SCL / Tag** 等导入样例，用于在**已有工程**里验证 MCP 导入与编译链路，与 **`full_plc_hmi_project.json` 蓝图生成的主工程**相互独立。
+This directory provides **LAD / SCL / Tag** import samples for verifying the MCP import and compile pipeline inside an **existing project**, independent of the main project generated from the **`full_plc_hmi_project.json`** blueprint.
 
-## 与 skill cookbook 的关系
+## Relationship to Skill Cookbooks
 
-| 位置 | 用途 |
+| Location | Purpose |
 |------|------|
-| `templates/mcp-full-e2e-verify/` | 打包验收：相对路径固定，便于脚本或文档引用 |
-| `tools/tiaportal-mcp/skill/lad-cookbook/`、`scl-cookbook/` | SKILL 文档中的同名示例源；内容应与验证块保持一致策略 |
+| `templates/mcp-full-e2e-verify/` | Bundle acceptance tests: fixed relative paths for easy scripting and documentation references |
+| `tools/tiaportal-mcp/skill/lad-cookbook/`, `scl-cookbook/` | Same-named example sources referenced by SKILL documentation; keep consistent with verification blocks |
 
-导入 **`ImportBlock`** / **`ImportPlcExternalSource`** 时请使用 **绝对路径**。同一 FC/FB **勿重复导入同名**，否则报名称冲突（可先删外部源或块再导入）。
+Use **absolute paths** when calling **`ImportBlock`** / **`ImportPlcExternalSource`**. Do **not** import the same FC/FB name twice or a name conflict error will occur (delete the external source or block first before re-importing).
 
-## 建议顺序（PLC）
+## Recommended Order (PLC)
 
-1. Tag 表（若有 `import/*.xml`）  
-2. `plc/blocks/` 下 XML（按依赖：先 FC，含实例的再 FB）  
-3. `plc/scl/*.scl`：外部源导入后 **`GenerateBlocksFromExternalSource`**  
+1. Tag tables (if `import/*.xml` exists)
+2. XML files under `plc/blocks/` (by dependency: FCs first, then FBs containing instances)
+3. `plc/scl/*.scl`: import as external source, then call **`GenerateBlocksFromExternalSource`**
 4. **`CompileAndDiagnosePlc`**
 
-详见根目录 **`tools/tiaportal-mcp/skill/SKILL.md`** §9–§11（LAD）、§10（SCL DSL）、§14（外部 SCL）。
+See **`tools/tiaportal-mcp/skill/SKILL.md`** §9–§11 (LAD), §10 (SCL DSL), and §14 (external SCL).

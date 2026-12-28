@@ -61,10 +61,10 @@ namespace TiaMcpServer.ModelContextProtocol
             "By default the server lists only a core 'lite' roster so the tool list stays small and every host can load it; " +
             "everything else is reached through this tool plus CallTool. " +
             "USE THIS whenever the visible tools do not cover what you need, before concluding the server cannot do something. " +
-            "Search by name or English/Chinese keywords, e.g. 'watch table', 'HMI screen', '交叉引用', '读取优化DB', '按钮事件'. " +
+            "Search by name or English/Spanish keywords, e.g. 'watch table', 'HMI screen', 'referencias cruzadas', 'leer DB optimizado', 'evento de botón'. " +
             "Returns each match's exact name, parameter signature with defaults, and full description; then invoke it with CallTool.")]
         public static ResponseStringList FindTools(
-            [Description("query: capability or operation in English or Chinese, e.g. 'export watch table' or '导出监控表'. Empty lists the whole roster.")] string query = "",
+            [Description("query: capability or operation in English or Spanish, e.g. 'export watch table' or 'exportar tabla de observación'. Empty lists the whole roster.")] string query = "",
             [Description("limit: max tools to return (default 12). Raise it for a broad survey.")] int limit = 12)
         {
             try
@@ -197,12 +197,14 @@ namespace TiaMcpServer.ModelContextProtocol
                         McpErrorCode.InvalidParams);
             }
 
-            // Read-only mode (#67): the same table as the outer wrapper, applied to the real target.
-            if (ReadOnlyPolicy.Enabled)
+            // Two-tier safe-by-default policy: always evaluate against the real target tool and audit-log.
+            Func<string, bool?> argBool = key => ArgBool(args, key);
+            var tier = ReadOnlyPolicy.SafetyTier(target, argBool);
+            var refusal = ReadOnlyPolicy.Evaluate(target, argBool);
+            if (refusal != null)
             {
-                var refusal = ReadOnlyPolicy.Refusal(target, key => ArgBool(args, key));
-                if (refusal != null)
-                    throw new McpException("CallTool: " + refusal, McpErrorCode.InvalidRequest);
+                AuditLogger.Record(target, tier, "refused", "refused", 0, SummarizeArgs(args), refusal);
+                throw new McpException("CallTool: " + refusal, McpErrorCode.InvalidRequest);
             }
 
             // The generic reflection bridges run any public method once allowWrite is set. Through
@@ -217,10 +219,22 @@ namespace TiaMcpServer.ModelContextProtocol
             if (binding.Error != null)
                 throw new McpException(binding.Error, McpErrorCode.InvalidParams);
 
-            // The target's own response object goes back unchanged, so the SDK serializes it with
-            // the same options as a direct call: same field names, same shape, same error handling.
-            // A target that throws propagates as-is (McpException or not), exactly like a direct call.
-            return await ReflectiveToolInvoker.InvokeAsync(method, binding.Arguments).ConfigureAwait(false);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var result = await ReflectiveToolInvoker.InvokeAsync(method, binding.Arguments).ConfigureAwait(false);
+                sw.Stop();
+                if (tier != "read-only")
+                    AuditLogger.Record(target, tier, "allowed", "ok", sw.ElapsedMilliseconds, SummarizeArgs(args));
+                return result;
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                if (tier != "read-only")
+                    AuditLogger.Record(target, tier, "allowed", "error", sw.ElapsedMilliseconds, SummarizeArgs(args), ex.Message);
+                throw;
+            }
         }
 
         private static ReflectiveToolInvoker.Injector Injector(
@@ -280,10 +294,19 @@ namespace TiaMcpServer.ModelContextProtocol
             return new JsonObject { ["timestamp"] = DateTime.Now, ["success"] = success };
         }
 
+        private static Dictionary<string, string?>? SummarizeArgs(JsonObject args)
+        {
+            if (args.Count == 0) return null;
+            var map = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in args)
+                map[kv.Key] = kv.Value is JsonValue v && v.TryGetValue<string>(out var s) ? s : kv.Value?.ToJsonString();
+            return map;
+        }
+
         private static readonly JsonSerializerOptions BridgeJson = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
-            // Chinese project/block names must survive the round trip unescaped.
+            // Unicode/accented project and block names must survive the round trip unescaped.
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
     }

@@ -9,8 +9,8 @@ using System.Text.Json.Nodes;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// Classic/Basic HMI 离线总验收套件。
-    /// 用一条命令覆盖：PLC 符号提取、HMI 文件包生成、HMI tag 引用校验、PLC-HMI 符号同步正负例。
+    /// Master offline acceptance suite for Classic/Basic HMI.
+    /// Covers in one run: PLC symbol extraction, HMI package generation, HMI tag reference validation, and positive/negative PLC-HMI sync cases.
     /// </summary>
     public static class ClassicHmiOfflineValidationSuite
     {
@@ -54,12 +54,12 @@ namespace TiaMcpServer.ModelContextProtocol
             var packageBad = ClassicHmiMinimalPackageBuilder.ValidateFiles(badHmiDir);
 
             var items = new JsonArray(
-                SuiteItem("plc-symbol-manifest", "PLC 符号清单提取", plcManifest),
-                SuiteItem("classic-hmi-package-write", "Classic HMI 文件包生成", packageWrite),
-                SuiteItem("classic-hmi-package-validate", "Classic HMI tag 引用校验", packageValidation),
-                SuiteItem("classic-hmi-plc-sync-good", "PLC-HMI 同步正例", syncGood),
-                NegativeSuiteItem("classic-hmi-plc-sync-bad", "PLC-HMI 同步负例：缺少 DB1_MotorData.SpeedSet", syncBad, "missingPlcSymbolCount"),
-                NegativeSuiteItem("classic-hmi-tag-bad", "HMI tag 引用负例：缺少 Speed_Set", packageBad, "missingTagCount"));
+                SuiteItem("plc-symbol-manifest", "PLC symbol manifest extraction", plcManifest),
+                SuiteItem("classic-hmi-package-write", "Classic HMI package generation", packageWrite),
+                SuiteItem("classic-hmi-package-validate", "Classic HMI tag reference validation", packageValidation),
+                SuiteItem("classic-hmi-plc-sync-good", "PLC-HMI sync positive case", syncGood),
+                NegativeSuiteItem("classic-hmi-plc-sync-bad", "PLC-HMI sync negative case: missing DB1_MotorData.SpeedSet", syncBad, "missingPlcSymbolCount"),
+                NegativeSuiteItem("classic-hmi-tag-bad", "HMI tag reference negative case: missing Speed_Set", packageBad, "missingTagCount"));
 
             var ok = items.OfType<JsonObject>().All(x => x["ok"]?.GetValue<bool>() == true);
             var root = new JsonObject
@@ -71,9 +71,9 @@ namespace TiaMcpServer.ModelContextProtocol
                 ["suiteDirectory"] = suiteDir,
                 ["safetyPolicy"] = new JsonObject
                 {
-                    ["tia"] = "离线总验收：不连接 TIA Portal，不打开工程，不导入 PLC/HMI 对象。",
-                    ["write"] = "只写 reports 目录下的套件文件和报告，不修改工程、reference 或交付包。",
-                    ["binding"] = "所有 HMI 控件/事件引用必须能对上 HMI tag；所有 HMI ControllerTag 必须能对上 PLC XML 导出的符号清单。"
+                    ["tia"] = "Master offline acceptance: does not connect to TIA Portal, open a project, or import PLC/HMI objects.",
+                    ["write"] = "Writes only suite files and reports under the reports directory; does not modify any project, reference, or delivery package.",
+                    ["binding"] = "Every HMI control/event reference must resolve to an HMI tag; every HMI ControllerTag must resolve to the PLC XML-exported symbol manifest."
                 },
                 ["items"] = items,
                 ["plcManifest"] = plcManifest,
@@ -155,8 +155,8 @@ namespace TiaMcpServer.ModelContextProtocol
   ""ScreenDesign"": {
     ""Screen"": {""Name"":""Motor_Main"",""Width"":640,""Height"":480},
     ""Items"": [
-      {""Type"":""Text"",""Name"":""Title"",""Left"":20,""Top"":20,""Width"":260,""Height"":36,""Text"":{""zh-CN"":""电机控制""}},
-      {""Type"":""Button"",""Name"":""Btn_Start"",""Left"":20,""Top"":82,""Width"":130,""Height"":46,""Text"":{""zh-CN"":""启动""},""Actions"":[
+      {""Type"":""Text"",""Name"":""Title"",""Left"":20,""Top"":20,""Width"":260,""Height"":36,""Text"":{""zh-CN"":""Motor Control""}},
+      {""Type"":""Button"",""Name"":""Btn_Start"",""Left"":20,""Top"":82,""Width"":130,""Height"":46,""Text"":{""zh-CN"":""Start""},""Actions"":[
         {""Event"":""Press"",""ActionKind"":""SetBit"",""TargetTag"":""Motor_Start""},
         {""Event"":""Release"",""ActionKind"":""ResetBit"",""TargetTag"":""Motor_Start""}
       ]},
@@ -218,8 +218,8 @@ namespace TiaMcpServer.ModelContextProtocol
             md.AppendLine("JSON: " + jsonPath);
             md.AppendLine();
             md.AppendLine("## Safety");
-            md.AppendLine("- 离线总验收，不连接 TIA Portal，不打开工程，不导入 PLC/HMI 对象。");
-            md.AppendLine("- 只写 reports 目录下的套件文件和报告，不修改工程、reference 或交付包。");
+            md.AppendLine("- Master offline acceptance: does not connect to TIA Portal, open a project, or import PLC/HMI objects.");
+            md.AppendLine("- Writes only suite files and reports under the reports directory; does not modify any project, reference, or delivery package.");
             md.AppendLine();
             md.AppendLine("## Summary");
             md.AppendLine("- OK: " + root["ok"]);
@@ -233,7 +233,7 @@ namespace TiaMcpServer.ModelContextProtocol
             }
             md.AppendLine();
             md.AppendLine("## Next Validation");
-            md.AppendLine("- 离线套件通过后，下一步仍需导入临时 Classic/Basic HMI 工程，读回 HMI tags/items/bindings/events 并编译诊断。");
+            md.AppendLine("- After the offline suite passes, the next step is still to import into a temporary Classic/Basic HMI project, read back HMI tags/items/bindings/events, and compile/diagnose.");
             return md.ToString();
         }
     }

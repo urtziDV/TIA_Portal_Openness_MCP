@@ -12,11 +12,11 @@ using TiaMcpServer.Siemens;
 namespace TiaMcpServer.ModelContextProtocol
 {
     /// <summary>
-    /// 导入后读回校验的三种结局。公开线的 ResponseMessage 只有 Message + Meta，
-    /// 没有三态 Outcome 契约，所以三态在这一层表达，由调用方翻译成两态：
-    ///   Mismatch → 计入 failed[]（真失败，不能当成功返回）
-    ///   Unknown  → 正常返回，但 Message 以 "⚠ 未验证：" 开头 + Meta["verified"]=false
-    /// 绝不能把 Unknown 折叠成 Verified —— "没验成" 冒充 "验过了" 比报错更糟。
+    /// Three outcomes of post-import readback verification. ResponseMessage only carries Message + Meta
+    /// (no three-state Outcome contract), so callers translate these into two states:
+    ///   Mismatch -> added to failed[] (real failure; never return as success)
+    ///   Unknown  -> normal return, but Message starts with "⚠ UNVERIFIED: " + Meta["verified"]=false
+    /// Never collapse Unknown into Verified — pretending an unchecked import succeeded is worse than an error.
     /// </summary>
     internal enum PlcBlockVerificationState
     {
@@ -38,38 +38,37 @@ namespace TiaMcpServer.ModelContextProtocol
     }
 
     /// <summary>
-    /// 导入前后用来比对的块属性快照。
-    /// PriorityNumber：SimaticML 的 OB 导出里根本不带这一项，读回侧也常常不暴露，
-    /// 所以它读不到属于 "unavailable"，不是 "不相等"。
+    /// Block attribute snapshot compared before and after import.
+    /// PriorityNumber: SimaticML OB exports omit it and readback often does not expose it either,
+    /// so missing PriorityNumber counts as "unavailable", not "mismatch".
     /// </summary>
     internal sealed class PlcBlockAttributeSnapshot
     {
         public string Name { get; set; } = "";
         public int? Number { get; set; }
 
-        /// <summary>OB 的类型（ProgramCycle / Startup / CyclicInterrupt …）。非 OB 块为 null。</summary>
+        /// <summary>OB secondary type (ProgramCycle / Startup / CyclicInterrupt ...). Null for non-OB blocks.</summary>
         public string? SecondaryType { get; set; }
         public int? PriorityNumber { get; set; }
         public string? BlockKind { get; set; }
     }
 
     /// <summary>
-    /// Partial: 导入后的读回校验。
+    /// Partial: post-import readback verification.
     ///
-    /// 判据是 **XML 里声明的块名 + 块编号**，不是 XML 文件名。两个原因：
-    /// 1. 文件名 ≠ 块名。OB100 在 TIA 里默认叫 Startup，把它的 XML 存成 OB100.xml
-    ///    导进去，按文件名去比就会把**一次成功的导入**报成「NOT found after import」，
-    ///    调用方于是去重导、去排查一个根本不存在的问题。
-    /// 2. 反过来，块若被静默降级（.s7dcl 导 OB 会全变成 OB1），光比名字也可能"对上"，
-    ///    只有块编号抓得住。
+    /// Matches on **block name + block number declared in XML**, NOT the XML filename. Two reasons:
+    /// 1. Filename != block name. OB100 defaults to "Startup" in TIA; saving its XML as OB100.xml and matching by filename
+    ///    reports a **successful import** as "NOT found after import", wasting retries on a non-existent problem.
+    /// 2. Conversely, if a block is silently downgraded (.s7dcl OB imports collapsing to OB1), name-only matching may pass;
+    ///    only block number catches it.
     /// </summary>
     public static partial class McpServer
     {
         #region block import verification
 
-        /// 导入后校验：判据是 XML 里声明的块名 + 块编号，而不是 XML 文件名。
-        /// 校验过程本身出错（没连接、代理失效、XML 读不出块名）一律记 Unknown，
-        /// 既不冒充导入失败，也不冒充校验通过。
+        /// Post-import check: matches on block name + block number declared in XML rather than filename.
+        /// Errors in verification itself (disconnected, stale proxy, unreadable XML block name) become Unknown —
+        /// neither faking an import failure nor faking a passing verification.
         /// </summary>
         internal static PlcBlockVerificationOutcome VerifyImportedBlock(string softwarePath, string xmlPath)
         {
@@ -103,8 +102,8 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         /// <summary>
-        /// 导入后按 "XML 里声明的块名 + 块编号" 读回一个块。
-        /// 名字找不到就按编号在全量块里兜底 —— OB 的名字可以被工程改掉，编号不会。
+        /// Read back a block after import using "block name + block number declared in XML".
+        /// Falls back to block number across all blocks if name lookup misses — OB names can change, numbers do not.
         /// </summary>
         internal static PlcBlockAttributeSnapshot? ReadBackPlcBlockSnapshot(string softwarePath, PlcBlockAttributeSnapshot expected)
         {
@@ -125,8 +124,8 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         /// <summary>
-        /// 从 SimaticML 文档里读出 "我打算导入的到底是什么"。
-        /// 块名取 AttributeList/Name（不是文件名），编号取 Number，OB 再多带一个 SecondaryType。
+        /// Extract "what I intended to import" from a SimaticML document.
+        /// Name comes from AttributeList/Name (not filename), number from Number, plus SecondaryType for OBs.
         /// </summary>
         internal static PlcBlockAttributeSnapshot? ReadExpectedBlockFromXml(string xml)
         {
@@ -149,16 +148,16 @@ namespace TiaMcpServer.ModelContextProtocol
                 Name = name,
                 Number = ParseIntOrNull(attrs.Element("Number")?.Value),
                 SecondaryType = NullIfBlank(attrs.Element("SecondaryType")?.Value),
-                // SimaticML 的 OB 导出里没有 PriorityNumber —— 真实导出对拍过，这里读不到是正常的。
+                // SimaticML OB exports omit PriorityNumber — confirmed against real exports; missing is expected.
                 PriorityNumber = ParseIntOrNull(attrs.Element("PriorityNumber")?.Value),
                 BlockKind = obj!.Name.LocalName
             };
         }
 
         /// <summary>
-        /// 逐属性比对。任何一项对不上都要点名，不能只给一个总的布尔值。
-        /// 读不到的属性（比如 Openness 不暴露 PriorityNumber）不算不相等，
-        /// 但要在说明里出现，否则调用方会把 "没验" 当成 "验过了"。
+        /// Attribute-by-attribute comparison. Name every mismatch rather than returning a single bool.
+        /// Unreadable attributes (e.g. PriorityNumber not exposed by Openness) are not mismatches,
+        /// but must be listed so callers do not mistake "unchecked" for "verified".
         /// </summary>
         internal static PlcBlockVerificationOutcome CompareBlockSnapshots(
             PlcBlockAttributeSnapshot expected,
@@ -198,8 +197,8 @@ namespace TiaMcpServer.ModelContextProtocol
                     mismatches.Add($"SecondaryType expected '{expected.SecondaryType}' actual '{actual.SecondaryType}'");
             }
 
-            // PriorityNumber 走 XML 往返必丢：导出文档里没有这一项，读回侧也常常不暴露。
-            // 所以只有两边都拿得到值时才真比，否则记 unavailable。
+            // PriorityNumber is lost across XML round-trips: omitted on export and often unexposed on readback.
+            // Compare only when both sides provide a value; otherwise record as unavailable.
             if (expected.PriorityNumber.HasValue && actual.PriorityNumber.HasValue)
             {
                 if (expected.PriorityNumber.Value != actual.PriorityNumber.Value)
@@ -229,7 +228,7 @@ namespace TiaMcpServer.ModelContextProtocol
             if (string.IsNullOrWhiteSpace(fileName)) return "";
             if (string.Equals(fileName, expected.Name, StringComparison.OrdinalIgnoreCase)) return "";
 
-            // 文件名叫 OB100、块名叫 Startup，两者本来就不该相等 —— 按文件名比会把成功误判成失败。
+            // Filename OB100 vs block name Startup are not expected to match — comparing filenames misreports success as failure.
             return $" (file name '{fileName}' differs from the block name '{expected.Name}' declared in the XML — "
                  + "normal for OBs, so the block number is the authoritative check)";
         }
@@ -245,7 +244,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
             if (block is OB ob)
             {
-                try { snapshot.SecondaryType = ob.SecondaryType; } catch { /* 代理失效时宁可标 unavailable，也不谎报不相等 */ }
+                try { snapshot.SecondaryType = ob.SecondaryType; } catch { /* On stale proxy prefer unavailable over a false mismatch */ }
             }
 
             snapshot.PriorityNumber = TryReadPriority(block);
@@ -253,8 +252,8 @@ namespace TiaMcpServer.ModelContextProtocol
         }
 
         /// <summary>
-        /// 优先级在 .NET API 上没有属性（V21 反射确认：OB 只有 Name/Number/SecondaryType 等），
-        /// 只可能作为动态属性出现。所以按属性名去问，问不到就返回 null（记 unavailable），不猜。
+        /// Priority has no .NET API property (V21 reflection confirmed: OB exposes Name/Number/SecondaryType, etc.);
+        /// it can appear only as a dynamic attribute. Query by name and return null (unavailable) if absent — never guess.
         /// </summary>
         private static int? TryReadPriority(PlcBlock block)
         {
