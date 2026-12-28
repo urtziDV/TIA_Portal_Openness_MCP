@@ -7,15 +7,16 @@
   "refreshedAt": "2026-12-19T17:07:14+08:00",
   "target": {
     "tiaPortalMajorVersion": [
+      19,
       20,
       21
     ],
-    "publicApiPathExample": "D:\\app\\TIA21\\Portal V21\\PublicAPI or D:\\app\\TIA20\\Portal V20\\PublicAPI",
+    "publicApiPathExample": "C:\\Program Files\\Siemens\\Automation\\Portal V21\\PublicAPI (or V20 / V19)",
     "runtimeRequirement": ".NET Framework 4.8",
     "windowsGroupRequirement": "Siemens TIA Openness",
     "newCliFlags": [
       "--tia-portal-location <path>",
-      "--tia-major-version {20|21}",
+      "--tia-major-version {19|20|21}",
       "--lang {en|es}",
       "--allow-write",
       "--allow-plc-download",

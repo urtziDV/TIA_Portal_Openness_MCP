@@ -1790,8 +1790,8 @@ namespace TiaMcpServer.Siemens
             sb.AppendLine("DeepScan: " + deepScan);
             if (plcNode.Node == null || hmiNode.Node == null) return sb.ToString();
 
-#if TIA_V20
-            // V20 does not expose Siemens.Engineering.HW.CommunicationConnections. The hardware-level
+#if TIA_V19 || TIA_V20
+            // V19/V20 do not expose Siemens.Engineering.HW.CommunicationConnections. The hardware-level
             // HMI connection helper degrades to a no-op (caller still gets the diagnostic prefix).
             var connectionCompositionType = Type.GetType("Siemens.Engineering.HW.CommunicationConnections.ConnectionComposition, Siemens.Engineering");
             var hmiConnectionType = Type.GetType("Siemens.Engineering.HW.CommunicationConnections.HmiConnection, Siemens.Engineering");
@@ -1964,7 +1964,7 @@ namespace TiaMcpServer.Siemens
                 ? BuildHardwareHmiConnectionCandidates(plcNode, hmiNode).ToList()
                 : BuildDirectHardwareHmiConnectionCandidates(plcNode, hmiNode).ToList();
 
-#if TIA_V20
+#if TIA_V19 || TIA_V20
             var commConnT = Type.GetType("Siemens.Engineering.HW.CommunicationConnections.ConnectionComposition, Siemens.Engineering");
             var serviceTypes = commConnT != null
                 ? new[] { commConnT, typeof(NetworkInterface), typeof(NetworkPort) }

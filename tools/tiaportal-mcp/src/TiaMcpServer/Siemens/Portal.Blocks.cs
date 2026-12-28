@@ -1049,12 +1049,16 @@ namespace TiaMcpServer.Siemens
                                 File.Delete(blockFiles7resPath);
                             }
 
+#if !TIA_V19
                             var result = group?.Blocks.Find(blockName)?.ExportAsDocuments(new DirectoryInfo(exportPath), blockName);
 
                             if (result != null && result.State == DocumentResultState.Success)
                             {
                                 success = true;
                             }
+#else
+                            throw new PortalException(PortalErrorCode.NotSupportedOnVersion, "ExportAsDocuments (.s7dcl) requires TIA Portal V20 or newer. Use ExportBlock (XML) on V19.");
+#endif
                         }
                         catch (EngineeringNotSupportedException ex)
                         {
@@ -1185,6 +1189,7 @@ namespace TiaMcpServer.Siemens
 
                 try
                 {
+#if !TIA_V19
                     DocumentExportResult? result = null;
                     try
                     {
@@ -1223,6 +1228,9 @@ namespace TiaMcpServer.Siemens
                     {
                         failures.Add($"{block.Name}: result state {result.State}");
                     }
+#else
+                    failures.Add($"{block.Name}: ExportBlocksAsDocuments (.s7dcl) requires TIA Portal V20 or newer. Use ExportBlocks (XML) on V19.");
+#endif
                 }
                 catch (Exception ex)
                 {
@@ -1301,6 +1309,7 @@ namespace TiaMcpServer.Siemens
             bool prevAutoNumber = false;
             try { if (existing != null) { prevNumber = existing.Number; prevAutoNumber = existing.AutoNumber; } } catch { }
 
+#if !TIA_V19
             DocumentImportResult? result;
             try
             {
@@ -1324,6 +1333,9 @@ namespace TiaMcpServer.Siemens
                 throw new PortalException(PortalErrorCode.ImportFailed,
                     $"ImportFromDocuments returned state '{result?.State.ToString() ?? "null"}' for '{fileNameWithoutExtension}'. The document set was not imported.");
             }
+#else
+            throw new PortalException(PortalErrorCode.NotSupportedOnVersion, "ImportFromDocuments (.s7dcl) requires TIA Portal V20 or newer. Use ImportBlock (XML) on V19.");
+#endif
 
             // Restore the original block number if Override renumbered it (symbolic/optimized blocks
             // are addressed by name, so this is cosmetic-but-important for a stable, diffable project).
@@ -1439,6 +1451,7 @@ namespace TiaMcpServer.Siemens
 
                         try
                         {
+#if !TIA_V19
                             var result = (group != null)
                                 ? group.Blocks.ImportFromDocuments(dir, name, option)
                                 : plcSoftware.BlockGroup.Blocks.ImportFromDocuments(dir, name, option);
@@ -1459,6 +1472,9 @@ namespace TiaMcpServer.Siemens
                                 failures.Add($"{name}: ImportFromDocuments returned state="
                                              + (result?.State.ToString() ?? "null") + ", document set was not imported");
                             }
+#else
+                            failures.Add($"{name}: ImportBlocksFromDocuments (.s7dcl) requires TIA Portal V20 or newer. Use ImportBlocksFromDirectory (XML) on V19.");
+#endif
                         }
                         catch (EngineeringNotSupportedException ex)
                         {

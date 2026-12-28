@@ -1,6 +1,6 @@
 ﻿using Siemens.Engineering;
 using Siemens.Engineering.HW;
-#if !TIA_V20
+#if !TIA_V19 && !TIA_V20
 using Siemens.Engineering.HW.CommunicationConnections;
 using Siemens.Engineering.HW.Features;
 #endif
@@ -26,7 +26,7 @@ namespace TiaMcpServer.Siemens
             public string Readback = string.Empty;
         }
 
-#if !TIA_V20
+#if !TIA_V19 && !TIA_V20
         /// <summary>
         /// owner = runtime DeviceItem hosting the HMI software (on real hardware: device root, IE_CP, interface,
         /// and port all expose CommunicationManagement, but only the runtime item succeeds in Create);

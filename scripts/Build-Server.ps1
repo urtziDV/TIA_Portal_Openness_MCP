@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Reproducible source build script for TiaMcpServer (V20 / V21) with SHA-256 manifest.
+    Reproducible source build script for TiaMcpServer (V19 / V20 / V21) with SHA-256 manifest.
 .DESCRIPTION
     Builds from audited C# source without relying on precompiled binaries.
     Default build uses -p:IncludeS7CommPlus=false (100% MIT, no LGPL-3.0 or OpenSSL DLLs).
@@ -9,16 +9,19 @@
 .EXAMPLE
     .\scripts\Build-Server.ps1 -TiaVersion 21
 .EXAMPLE
+    .\scripts\Build-Server.ps1 -TiaVersion 19 -Lang es
+.EXAMPLE
     .\scripts\Build-Server.ps1 -TiaVersion 20 -IncludeS7CommPlus -Lang es
 #>
 param(
-    [ValidateSet("20", "21")]
+    [ValidateSet("19", "20", "21")]
     [string]$TiaVersion = "21",
     [ValidateSet("Release", "Debug")]
     [string]$Configuration = "Release",
     [switch]$IncludeS7CommPlus,
     [string]$OutputDir = "",
     [string]$TiaPortalLocation = "",
+    [string]$NuGetSource = "",
     [ValidateSet("", "en", "es")]
     [string]$Lang = ""
 )
@@ -31,12 +34,30 @@ function Msg([string]$en, [string]$es) { if ($isEs) { $es } else { $en } }
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 $srcDir = Join-Path $repoRoot "tools\tiaportal-mcp\src\TiaMcpServer"
 
-if ($TiaVersion -eq "20") {
-    $csproj = Join-Path $srcDir "TiaMcpServer.V20.csproj"
-    $binSub = "bin-v20"
-} else {
-    $csproj = Join-Path $srcDir "TiaMcpServer.csproj"
-    $binSub = "bin"
+switch ($TiaVersion) {
+    "19" {
+        $csproj = Join-Path $srcDir "TiaMcpServer.V19.csproj"
+        $binSub = "bin-v19"
+        $v19ApiDir = if ($TiaPortalLocation) {
+            Join-Path $TiaPortalLocation "PublicAPI\V19"
+        } else {
+            "C:\Program Files\Siemens\Automation\Portal V19\PublicAPI\V19"
+        }
+        $v19Dll = Join-Path $v19ApiDir "Siemens.Engineering.dll"
+        if (-not (Test-Path -LiteralPath $v19Dll)) {
+            throw (Msg `
+                "TIA Portal V19 Openness DLL not found at $v19Dll. Install TIA Portal V19 Openness or pass -TiaPortalLocation." `
+                "No se encontro la DLL de Openness V19 en $v19Dll. Instala TIA Portal V19 Openness o pasa -TiaPortalLocation.")
+        }
+    }
+    "20" {
+        $csproj = Join-Path $srcDir "TiaMcpServer.V20.csproj"
+        $binSub = "bin-v20"
+    }
+    default {
+        $csproj = Join-Path $srcDir "TiaMcpServer.csproj"
+        $binSub = "bin"
+    }
 }
 
 if (-not (Test-Path -LiteralPath $csproj)) {
@@ -65,10 +86,26 @@ Write-Host (Msg `
     ("License mode: " + $(if ($IncludeS7CommPlus) { "MIT + optional LGPL-3.0 (S7CommPlusDriver)" } else { "100% MIT (S7CommPlusDriver excluded)" })) `
     ("Modo de licencia: " + $(if ($IncludeS7CommPlus) { "MIT + LGPL-3.0 opcional (S7CommPlusDriver)" } else { "100% MIT (S7CommPlusDriver excluido)" })))
 
+# Ensure NuGet can restore even on workstations with an empty NuGet.Config.
+$restoreArgs = @("restore", $csproj, "--nologo")
+if ($NuGetSource) {
+    $restoreArgs += @("--source", $NuGetSource)
+} else {
+    $existingSources = (& dotnet nuget list source 2>$null | Out-String)
+    if ($existingSources -notmatch 'https?://') {
+        $restoreArgs += @("--source", "https://api.nuget.org/v3/index.json")
+    }
+}
+& dotnet @restoreArgs
+if ($LASTEXITCODE -ne 0) {
+    throw (Msg "dotnet restore failed with exit code $LASTEXITCODE" "dotnet restore fallo con codigo de salida $LASTEXITCODE")
+}
+
 $buildArgs = @(
     "build", $csproj,
     "-c", $Configuration,
     "-p:IncludeS7CommPlus=$includeFlag",
+    "--no-restore",
     "--nologo"
 )
 if ($TiaPortalLocation) {
@@ -100,7 +137,8 @@ Get-ChildItem -LiteralPath $OutputDir -File | Where-Object { $_.Extension -in @(
 $sumPath = Join-Path $OutputDir "SHA256SUMS.txt"
 [System.IO.File]::WriteAllLines($sumPath, $sumLines, (New-Object System.Text.UTF8Encoding($false)))
 
+$launcher = if ($TiaVersion -eq "21") { "tia.cmd" } else { "tia-v$TiaVersion.cmd" }
 Write-Host ""
 Write-Host (Msg "[ OK ] Build output: $OutputDir" "[ OK ] Salida compilada: $OutputDir") -ForegroundColor Green
 Write-Host (Msg "[ OK ] Checksums written: $sumPath ($($sumLines.Count) binaries)" "[ OK ] Hashes SHA-256 generados: $sumPath ($($sumLines.Count) binarios)") -ForegroundColor Green
-Write-Host (Msg "Next: run .\tia$(if ($TiaVersion -eq '20') { '-v20' }).cmd doctor" "Siguiente paso: ejecuta .\tia$(if ($TiaVersion -eq '20') { '-v20' }).cmd doctor --lang es")
+Write-Host (Msg "Next: run .\$launcher doctor" "Siguiente paso: ejecuta .\$launcher doctor --lang es")

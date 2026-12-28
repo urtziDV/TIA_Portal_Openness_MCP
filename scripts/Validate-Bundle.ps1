@@ -59,7 +59,7 @@ if (-not $exe) {
 }
 
 # Sentinel: every launcher must exist and reference TiaMcpServer.exe.
-$launchers = @('tia.cmd', 'tia-v20.cmd', 'setup-mcp.bat', 'setup-mcp-v20.bat',
+$launchers = @('tia.cmd', 'tia-v19.cmd', 'tia-v20.cmd', 'setup-mcp.bat', 'setup-mcp-v19.bat', 'setup-mcp-v20.bat',
                'scripts\prewarm.bat', 'scripts\generate-project.bat')
 foreach ($rel in $launchers) {
     $lp = Join-Path $root $rel
@@ -73,8 +73,8 @@ foreach ($rel in $launchers) {
         $anyPresent = $false
         foreach ($r in $refs) { if (Test-Path -LiteralPath (Join-Path $ldir $r)) { $anyPresent = $true } }
         if ($anyPresent) { Ok ($rel + ' -> engine present in this checkout') }
-        elseif ($rel -match 'v20') {
-            Write-Host ("[WARN] " + $rel + ": no V20 engine built locally (build with scripts\Build-Server.ps1 -TiaVersion 20)") -ForegroundColor Yellow
+        elseif ($rel -match 'v(19|20)') {
+            Write-Host ("[WARN] " + $rel + ": no matching V$($Matches[1]) engine built locally (build with scripts\Build-Server.ps1 -TiaVersion $($Matches[1]))") -ForegroundColor Yellow
         } else {
             Fail ($rel + ' points at no engine present here: ' + ($refs -join ' ; '))
         }
@@ -172,6 +172,7 @@ if (Test-Path -LiteralPath $hmiDir) {
 # ── Version consistency ───────────────────────────────────────────────────────
 $changelog = Join-Path $root "CHANGELOG.md"
 $csproj    = Join-Path $root "tools\tiaportal-mcp\src\TiaMcpServer\TiaMcpServer.csproj"
+$csprojV19 = Join-Path $root "tools\tiaportal-mcp\src\TiaMcpServer\TiaMcpServer.V19.csproj"
 $csprojV20 = Join-Path $root "tools\tiaportal-mcp\src\TiaMcpServer\TiaMcpServer.V20.csproj"
 $manifest  = Join-Path $root "manifest\package-manifest.json"
 
@@ -192,11 +193,13 @@ if ((Test-Path -LiteralPath $changelog) -and (Test-Path -LiteralPath $csproj) -a
             Fail ("Version mismatch: CHANGELOG says {0}, TiaMcpServer.csproj AssemblyVersion says {1}" -f $version, $csMatch.Groups['v'].Value)
         }
 
-        if (Test-Path -LiteralPath $csprojV20) {
-            $cs20Text = Get-Content -LiteralPath $csprojV20 -Raw -Encoding UTF8
-            $cs20Match = [regex]::Match($cs20Text, '<AssemblyVersion>(?<v>[^<]+)</AssemblyVersion>')
-            if ($cs20Match.Success -and $cs20Match.Groups['v'].Value -ne $version) {
-                Fail ("Version mismatch: CHANGELOG says {0}, TiaMcpServer.V20.csproj AssemblyVersion says {1}" -f $version, $cs20Match.Groups['v'].Value)
+        foreach ($extraCsproj in @($csprojV19, $csprojV20)) {
+            if (Test-Path -LiteralPath $extraCsproj) {
+                $exText = Get-Content -LiteralPath $extraCsproj -Raw -Encoding UTF8
+                $exMatch = [regex]::Match($exText, '<AssemblyVersion>(?<v>[^<]+)</AssemblyVersion>')
+                if ($exMatch.Success -and $exMatch.Groups['v'].Value -ne $version) {
+                    Fail ("Version mismatch: CHANGELOG says {0}, {1} AssemblyVersion says {2}" -f $version, (Split-Path -Leaf $extraCsproj), $exMatch.Groups['v'].Value)
+                }
             }
         }
 

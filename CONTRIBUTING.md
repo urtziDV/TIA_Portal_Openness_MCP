@@ -16,6 +16,7 @@ tell you which one:
 ```bat
 tia.cmd doctor          :: TIA V21
 tia-v20.cmd doctor      :: TIA V20
+tia-v19.cmd doctor      :: TIA V19
 ```
 
 It checks the TIA installation, the exe/version match, the local
@@ -39,7 +40,13 @@ Issue templates live in [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE).
 
 ## Which branch does my change go to?
 
-`master` is the stable line for **TIA Portal V20 / V21**.
+`master` is the stable line for **TIA Portal V19 / V20 / V21**.
+
+Run all offline verification gates locally (no Python required):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Run-LocalChecks.ps1
+```
 
 | Branch | Target version | Maintenance |
 |--------|----------------|-------------|

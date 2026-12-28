@@ -11,7 +11,7 @@
 <p>
   <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-v2.7.13-009999?style=for-the-badge" alt="Version v2.7.13" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT_(LGPL--3.0_opt--in)-10B981?style=for-the-badge" alt="License MIT" /></a>
-  <img src="https://img.shields.io/badge/TIA_Portal-V20_%26_V21-0F766E?style=for-the-badge" alt="TIA Portal V20 and V21" />
+  <img src="https://img.shields.io/badge/TIA_Portal-V19_%7C_V20_%7C_V21-0F766E?style=for-the-badge" alt="TIA Portal V19, V20 and V21" />
   <img src="https://img.shields.io/badge/Languages-English_%7C_Español-3B82F6?style=for-the-badge" alt="English and Spanish" />
 </p>
 
@@ -40,7 +40,7 @@
 
 > **Free, open-source, and source-only (`MIT`).** No license key, no telemetry, no commercial wrapper, and **no precompiled executables committed to Git**. Audit and build locally from source with `scripts\Build-Server.ps1`.
 
-Control **Siemens TIA Portal V20 or V21** from **Cursor, VS Code, Claude Desktop, Claude Code, Codex, Gemini CLI, Windsurf, Cline**, any custom HTTP MCP client, or directly from the built-in declarative **`tia` CLI** (`tia gen spec.yaml`).
+Control **Siemens TIA Portal V19, V20, or V21** from **Cursor, VS Code, Claude Desktop, Claude Code, Codex, Gemini CLI, Windsurf, Cline**, any custom HTTP MCP client, or directly from the built-in declarative **`tia` CLI** (`tia gen spec.yaml`).
 
 ---
 
@@ -87,7 +87,7 @@ Control **Siemens TIA Portal V20 or V21** from **Cursor, VS Code, Claude Desktop
   - [`scripts/Build-Server.ps1`](scripts/Build-Server.ps1) compiles locally and writes `SHA256SUMS.txt` for every output binary.
 - **239 Tools Across PLC, Hardware, HMI & Online Monitoring:**
   - [**239 tools**](manifest/tools-list.json) layered `[L0]`/`[L1]`/`[L2]`. The default `lite` profile exposes core tools plus `FindTools`/`CallTool` so hosts with strict tool caps (Copilot 128, Windsurf 100) load cleanly.
-  - Dual-version support for **TIA Portal V20** (monolithic `Siemens.Engineering.dll`) and **V21** (split DLLs).
+  - Three-version support for **TIA Portal V19**, **V20** (monolithic `Siemens.Engineering.dll`), and **V21** (split DLLs).
   - **S7DCL** textual format (`.s7dcl` + `.s7res`) and **Version Control Interface (VCI)** Git sync via `tools/vci-watch/`.
 - **Honest CI:**
   - GitHub-hosted runners execute offline regression tests (`791` assertions), dead-tool reference checks, bundle validation, and the zero-CJK/zero-binary gate.
@@ -113,7 +113,7 @@ Control **Siemens TIA Portal V20 or V21** from **Cursor, VS Code, Claude Desktop
 
 ### Requirements
 - Windows 10/11 (x64) + **.NET Framework 4.8** + **.NET SDK 8.0+**
-- **TIA Portal V20 or V21** installed **with the Openness component**
+- **TIA Portal V19, V20, or V21** installed **with the Openness component**
 - Current Windows user in the local **`Siemens TIA Openness`** group (sign out and back in after adding)
 
 ### 1. Build from source (required)
@@ -122,8 +122,9 @@ Control **Siemens TIA Portal V20 or V21** from **Cursor, VS Code, Claude Desktop
 # Pure MIT build for TIA Portal V21 (default):
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21
 
-# Pure MIT build for TIA Portal V20:
+# Pure MIT build for TIA Portal V20 or V19:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 20
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 19
 
 # Optional: include LGPL-3.0 S7CommPlusDriver (requires user-supplied OpenSSL 3.x x64 DLLs):
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21 -IncludeS7CommPlus
@@ -190,6 +191,12 @@ dotnet run --project tools/tiaportal-mcp/tests/TiaMcpServer.Tests/TiaMcpServer.T
 
 # Strict bundle validation & version consistency:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Validate-Bundle.ps1 -Strict
+
+# Run all 4 local verification gates in one command (no Python required):
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Run-LocalChecks.ps1
+
+# Generate CycloneDX 1.5 SBOM proving zero LGPL in default build:
+python3 scripts/Generate-Sbom.py --out sbom-mit-default.cdx.json
 
 # Dead-tool reference & zero-CJK/zero-binary hygiene gates:
 python3 scripts/Check-DeadToolReferences.py

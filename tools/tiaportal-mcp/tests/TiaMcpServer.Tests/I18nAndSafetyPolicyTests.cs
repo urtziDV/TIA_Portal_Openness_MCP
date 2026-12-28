@@ -11,6 +11,7 @@ namespace TiaMcpServer.Tests
         internal static void Run(Action<bool, string> check, Action<string, string> skip)
         {
             RunLocTests(check);
+            RunLocalizedDiagnosticsTests(check);
             RunTwoTierPolicyTests(check);
             RunAuditLoggerTests(check);
             RunOptionalS7CommPlusGuardTests(check, skip);
@@ -152,6 +153,35 @@ namespace TiaMcpServer.Tests
             }
         }
 
+        private static void RunLocalizedDiagnosticsTests(Action<bool, string> check)
+        {
+            try
+            {
+                Loc.SetFromCli("en");
+                check(McpHints.Recovery(new Exception("not connected")).Contains("RECOVERY:"), "McpHints EN uses RECOVERY prefix");
+                check(McpHints.Recovery(new Exception("engineering version mismatch")).Contains("V19 / V20 / V21"), "McpHints EN version hint includes V19/V20/V21");
+                check(McpHints.Recovery(new Exception("not permitted in online mode")).Contains("GoOfflineAll"), "McpHints EN online-mode hint mentions GoOfflineAll");
+                check(McpHints.Recovery(new Exception("block is inconsistent")).Contains("CompileSoftware"), "McpHints EN inconsistent hint mentions CompileSoftware");
+
+                Loc.SetFromCli("es");
+                check(McpHints.Recovery(new Exception("not connected")).Contains("SOLUCIÓN:"), "McpHints ES uses SOLUCIÓN prefix");
+                check(McpHints.Recovery(new Exception("not permitted in online mode")).Contains("modo offline"), "McpHints ES online-mode hint is localized");
+                check(McpHints.Recovery(new Exception("block is inconsistent")).Contains("inconsistente"), "McpHints ES inconsistent hint is localized");
+                check(McpHints.Recovery(new Exception("engineering version mismatch")).Contains("V19 / V20 / V21"), "McpHints ES version hint includes V19/V20/V21");
+
+                var esConn = TiaMcpServer.Siemens.ConnectFailureText.AttachThenLaunchFailed(
+                    new[] { TiaMcpServer.Siemens.ConnectFailureText.AttachTimedOut(42, 10000) },
+                    "WithoutUserInterface",
+                    "err");
+                check(esConn.Contains("ConnectPortal falló") && esConn.Contains("no respondió en 10s"),
+                    "ConnectFailureText ES localizes attach timeout and summary");
+            }
+            finally
+            {
+                Loc.ResetForTests();
+            }
+        }
+
         private static void RunOptionalS7CommPlusGuardTests(Action<bool, string> check, Action<string, string> skip)
         {
             var srcDir = FindSourceDir();
@@ -163,9 +193,11 @@ namespace TiaMcpServer.Tests
 
             var v21Csproj = File.ReadAllText(Path.Combine(srcDir, "TiaMcpServer.csproj"));
             var v20Csproj = File.ReadAllText(Path.Combine(srcDir, "TiaMcpServer.V20.csproj"));
+            var v19Csproj = File.ReadAllText(Path.Combine(srcDir, "TiaMcpServer.V19.csproj"));
             const string expectedProp = "<IncludeS7CommPlus Condition=\"'$(IncludeS7CommPlus)' == ''\">false</IncludeS7CommPlus>";
             check(v21Csproj.Contains(expectedProp), "TiaMcpServer.csproj defaults IncludeS7CommPlus to false");
             check(v20Csproj.Contains(expectedProp), "TiaMcpServer.V20.csproj defaults IncludeS7CommPlus to false");
+            check(v19Csproj.Contains(expectedProp), "TiaMcpServer.V19.csproj defaults IncludeS7CommPlus to false");
 
             var runtimeCs = File.ReadAllText(Path.Combine(srcDir, "ModelContextProtocol", "McpServer.Runtime.cs"));
             check(runtimeCs.Contains("#if ENABLE_S7COMMPLUS") && runtimeCs.Contains("#else"),

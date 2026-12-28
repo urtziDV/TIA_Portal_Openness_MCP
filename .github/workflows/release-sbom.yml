@@ -1,0 +1,45 @@
+name: release-sbom
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sbom-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Run offline regression suite
+        run: dotnet run --project tools/tiaportal-mcp/tests/TiaMcpServer.Tests/TiaMcpServer.Tests.csproj -c Release --nologo
+
+      - name: Check dead tool references
+        run: python3 scripts/Check-DeadToolReferences.py
+
+      - name: Check zero CJK and zero precompiled binaries
+        run: python3 scripts/Check-NoChinese.py
+
+      - name: Generate CycloneDX SBOM (verify 100% MIT default build)
+        run: python3 scripts/Generate-Sbom.py --out sbom-mit-default.cdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-mit-default
+          path: sbom-mit-default.cdx.json
+
+      - name: Publish GitHub Release with SBOM
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: sbom-mit-default.cdx.json

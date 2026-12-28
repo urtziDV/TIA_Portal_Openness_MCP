@@ -9,7 +9,7 @@ This repository **does not commit precompiled executables or DLLs** (`runtime/` 
 1. **Windows 10/11 (x64)**
 2. **.NET Framework 4.8** (runtime + reference assemblies delivered via NuGet `Microsoft.NETFramework.ReferenceAssemblies`)
 3. **.NET SDK 8.0 or newer** (check with `dotnet --version`)
-4. **Siemens TIA Portal V20 or V21** installed **with the Openness component**
+4. **Siemens TIA Portal V19, V20, or V21** installed **with the Openness component**
 5. Your Windows user added to the local **`Siemens TIA Openness`** group (sign out and back in after adding)
 
 ## Build Commands
@@ -20,8 +20,9 @@ This repository **does not commit precompiled executables or DLLs** (`runtime/` 
 # Pure MIT build for TIA Portal V21 (default)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21
 
-# Pure MIT build for TIA Portal V20
+# Pure MIT build for TIA Portal V20 or V19
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 20
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 19
 ```
 
 Outputs are copied to `runtime\v21\` (or `runtime\v20\`) along with `SHA256SUMS.txt`.
@@ -50,6 +51,9 @@ dotnet build tools/tiaportal-mcp/src/TiaMcpServer/TiaMcpServer.csproj -c Release
 
 # V20 (pure MIT)
 dotnet build tools/tiaportal-mcp/src/TiaMcpServer/TiaMcpServer.V20.csproj -c Release -p:IncludeS7CommPlus=false
+
+# V19 (pure MIT; requires local Portal V19 PublicAPI)
+dotnet build tools/tiaportal-mcp/src/TiaMcpServer/TiaMcpServer.V19.csproj -c Release -p:IncludeS7CommPlus=false
 ```
 
 ## Verifying SHA-256 Checksums

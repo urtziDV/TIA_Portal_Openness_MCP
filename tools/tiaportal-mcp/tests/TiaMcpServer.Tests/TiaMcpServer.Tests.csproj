@@ -20,6 +20,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\TiaMcpServer\I18n\Loc.cs" Link="Loc.cs" />
     <Compile Include="..\..\src\TiaMcpServer\ModelContextProtocol\AuditLogger.cs" Link="AuditLogger.cs" />
+    <Compile Include="..\..\src\TiaMcpServer\ModelContextProtocol\McpHints.cs" Link="McpHints.cs" />
     <Compile Include="..\..\src\TiaMcpServer\ModelContextProtocol\HmiAccess.cs" Link="HmiAccess.cs" />
     <Compile Include="..\..\src\TiaMcpServer\ModelContextProtocol\ToolSearch.cs" Link="ToolSearch.cs" />
     <!-- HMI template layout analyzer + execution JSON builder: both zero-dependency.

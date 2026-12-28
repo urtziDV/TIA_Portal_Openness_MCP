@@ -113,6 +113,7 @@ namespace TiaMcpServer.ModelContextProtocol
             return hit;
         }
 
+#if !TIA_V19
         [McpServerTool(Name = "GetVersionControlWorkspaces"), Description(
             "[L1][VersionControl] List this project's version control (VCI) workspaces: name, folder on disk, " +
             "language, and how many objects are mapped. A workspace is the plain-text mirror of the project " +
@@ -731,5 +732,29 @@ namespace TiaMcpServer.ModelContextProtocol
         {
             try { return ws.RootPath?.FullName ?? "?"; } catch { return "?"; }
         }
+#else
+        private static ResponseStringList VciNotSupportedV19(string tool) => new ResponseStringList
+        {
+            Message = TiaMcpServer.I18n.Loc.T(
+                $"{tool} requires TIA Portal V20/V21 (V19 exposes an older WorkspaceMapping API without MappedObject).",
+                $"{tool} requiere TIA Portal V20/V21 (V19 expone una API WorkspaceMapping antigua sin MappedObject)."),
+            Meta = new JsonObject { ["timestamp"] = DateTime.Now, ["success"] = false },
+        };
+
+        [McpServerTool(Name = "GetVersionControlWorkspaces"), Description("[L1][VersionControl] List this project's VCI workspaces. Requires TIA V20/V21.")]
+        public static ResponseStringList GetVersionControlWorkspaces() => VciNotSupportedV19("GetVersionControlWorkspaces");
+
+        [McpServerTool(Name = "CreateVersionControlWorkspace"), Description("[L1][VersionControl] Create a VCI workspace. Requires TIA V20/V21.")]
+        public static ResponseStringList CreateVersionControlWorkspace(string name, string rootPath, string language = "") => VciNotSupportedV19("CreateVersionControlWorkspace");
+
+        [McpServerTool(Name = "GetVersionControlStatus"), Description("[L1][VersionControl] Inspect VCI workspace compare status. Requires TIA V20/V21.")]
+        public static ResponseStringList GetVersionControlStatus(string workspaceName = "", bool changedOnly = true) => VciNotSupportedV19("GetVersionControlStatus");
+
+        [McpServerTool(Name = "SyncVersionControlWorkspace"), Description("[L1][VersionControl] Synchronize a VCI workspace. Requires TIA V20/V21.")]
+        public static ResponseStringList SyncVersionControlWorkspace(string direction = "ProjectToWorkspace", string workspaceName = "", bool dryRun = true, bool changedOnly = true) => VciNotSupportedV19("SyncVersionControlWorkspace");
+
+        [McpServerTool(Name = "ConnectProjectToWorkspace"), Description("[L1][VersionControl] Auto-map project objects into a VCI workspace. Requires TIA V20/V21.")]
+        public static ResponseStringList ConnectProjectToWorkspace(string workspaceName = "", string scope = "all", bool dryRun = true, int maxObjects = 2000) => VciNotSupportedV19("ConnectProjectToWorkspace");
+#endif
     }
 }

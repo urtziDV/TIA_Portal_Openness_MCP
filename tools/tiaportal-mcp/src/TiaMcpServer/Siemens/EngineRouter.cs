@@ -19,7 +19,9 @@ namespace TiaMcpServer.Siemens
     {
         /// <summary>TIA major version this binary's IL is bound to.</summary>
         public const int CompiledTiaMajorVersion =
-#if TIA_V20
+#if TIA_V19
+            19;
+#elif TIA_V20
             20;
 #else
             21;
@@ -41,10 +43,10 @@ namespace TiaMcpServer.Siemens
                 string dir = Path.GetDirectoryName(own) ?? "";
                 var candidates = new List<string>();
 
-                var m = Regex.Match(dir, @"^(.*)[\\/]bin(-v20)?[\\/]Release[\\/]net48$", RegexOptions.IgnoreCase);
+                var m = Regex.Match(dir, @"^(.*)[\\/]bin(-v\d+)?[\\/]Release[\\/]net48$", RegexOptions.IgnoreCase);
                 if (m.Success)
                 {
-                    string binDir = version == 20 ? "bin-v20" : "bin";
+                    string binDir = version == 19 ? "bin-v19" : (version == 20 ? "bin-v20" : "bin");
                     candidates.Add(Path.Combine(m.Groups[1].Value, binDir, "Release", "net48", exeName));
                 }
 

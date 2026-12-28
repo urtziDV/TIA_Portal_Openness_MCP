@@ -1272,6 +1272,7 @@ namespace TiaMcpServer.Siemens
             try
             {
                 bool usedDocs;
+#if !TIA_V19
                 try
                 {
                     var exp = block.ExportAsDocuments(new DirectoryInfo(tempDir), blockName);
@@ -1281,6 +1282,9 @@ namespace TiaMcpServer.Siemens
                 {
                     usedDocs = false; // mixed-language / STL -> fall back to XML
                 }
+#else
+                usedDocs = false; // V19 uses SimaticML XML (S7DCL was added in V20)
+#endif
 
                 var xml = Path.Combine(tempDir, blockName + ".xml");
                 if (!usedDocs)
@@ -1354,6 +1358,7 @@ namespace TiaMcpServer.Siemens
             return $"Moved '{blockName}' to '{targetGroupPath}' via {method}";
         }
 
+#if !TIA_V19
         private static bool ReimportMovedBlock(PlcBlockGroup group, bool usedDocs, string dir, string blockName, string xml)
         {
             if (usedDocs)
@@ -1364,6 +1369,13 @@ namespace TiaMcpServer.Siemens
             var imp = group.Blocks.Import(new FileInfo(xml), ImportOptions.Override);
             return imp != null && imp.Count > 0;
         }
+#else
+        private static bool ReimportMovedBlock(PlcBlockGroup group, bool usedDocs, string dir, string blockName, string xml)
+        {
+            var imp = group.Blocks.Import(new FileInfo(xml), ImportOptions.Override);
+            return imp != null && imp.Count > 0;
+        }
+#endif
 
         /// <summary>The block group that directly holds the block named <paramref name="blockName"/>.</summary>
         private static PlcBlockGroup? FindOwningBlockGroup(PlcBlockGroup group, string blockName)

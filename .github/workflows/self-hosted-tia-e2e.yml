@@ -13,6 +13,7 @@ on:
         options:
           - "21"
           - "20"
+          - "19"
         default: "21"
       include_s7commplus:
         description: "Include optional LGPL-3.0 S7CommPlusDriver module"
@@ -41,7 +42,7 @@ jobs:
       - name: Run environment doctor
         shell: pwsh
         run: |
-          $cmd = if ("${{ inputs.tia_version }}" -eq "20") { "./tia-v20.cmd" } else { "./tia.cmd" }
+          $cmd = if ("${{ inputs.tia_version }}" -eq "21") { "./tia.cmd" } else { "./tia-v${{ inputs.tia_version }}.cmd" }
           & $cmd doctor --lang en
 
       - name: Run offline regression suite

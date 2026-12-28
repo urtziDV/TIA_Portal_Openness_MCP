@@ -2736,7 +2736,7 @@ namespace TiaMcpServer.Siemens
             // Classic WinCC panels (Basic/Comfort): software-layer ConnectionComposition has no Create.
             // V21 creates them via the hardware-layer API (issue #13); V20 lacks that API.
             var isClassic = string.Equals(sw.GetType().Name, "HmiTarget", StringComparison.Ordinal);
-#if !TIA_V20
+#if !TIA_V19 && !TIA_V20
             if (isClassic) return EnsureClassicHmiConnection(hmiSoftwarePath, connectionName, plcName);
 #endif
             var connections = TryGetPropertyValue(sw, "Connections");
@@ -2746,7 +2746,7 @@ namespace TiaMcpServer.Siemens
             var connection = FindExistingByName(connections, connectionName);
             var created = false;
             var hwNote = string.Empty;
-#if !TIA_V20
+#if !TIA_V19 && !TIA_V20
             if (connection == null)
             {
                 // Try hardware layer first (creates an integrated connection with Partner populated); fall back to software layer with reason.

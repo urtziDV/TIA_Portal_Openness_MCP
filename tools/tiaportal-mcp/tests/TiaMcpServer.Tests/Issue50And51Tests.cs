@@ -50,18 +50,23 @@ namespace TiaMcpServer.Tests
             check(CliVerbArgs.Positional(new[] { "gen", "--dry-run" }) == null, "[sentinel] missing positional arg -> null");
 
             // ---- #51 connection failure message: preserve attach attempt details ----
-            var notes = new List<string>
+            TiaMcpServer.I18n.Loc.SetFromCli("en");
+            try
             {
-                ConnectFailureText.AttachTimedOut(1234, 30000),
-                ConnectFailureText.AttachFailed(5678, new InvalidOperationException("Security error.\r\nsecond line")),
-            };
-            var msg = ConnectFailureText.AttachThenLaunchFailed(notes, "WithoutUserInterface", "NonRecoverableException: Connection to TiaPortal failed.");
-            check(msg.Contains("PID=1234") && msg.Contains("30s"), "timed-out process names PID and wait duration");
-            check(msg.Contains("PID=5678") && msg.Contains("InvalidOperationException: Security error."), "attach exception includes type and first line");
-            check(!msg.Contains("second line"), "attach exception keeps only the first line");
-            check(msg.Contains("Connection to TiaPortal failed."), "launch failure reason is preserved");
-            check(msg.Contains("2 running TIA Portal process(es)"), "reports count of running TIA Portal processes");
-            check(ConnectFailureText.AttachFailed(1, new Exception("")).Contains("(no message)"), "[sentinel] empty exception message shows placeholder");
+                var notes = new List<string>
+                {
+                    ConnectFailureText.AttachTimedOut(1234, 30000),
+                    ConnectFailureText.AttachFailed(5678, new InvalidOperationException("Security error.\r\nsecond line")),
+                };
+                var msg = ConnectFailureText.AttachThenLaunchFailed(notes, "WithoutUserInterface", "NonRecoverableException: Connection to TiaPortal failed.");
+                check(msg.Contains("PID=1234") && msg.Contains("30s"), "timed-out process names PID and wait duration");
+                check(msg.Contains("PID=5678") && msg.Contains("InvalidOperationException: Security error."), "attach exception includes type and first line");
+                check(!msg.Contains("second line"), "attach exception keeps only the first line");
+                check(msg.Contains("Connection to TiaPortal failed."), "launch failure reason is preserved");
+                check(msg.Contains("2 running TIA Portal process(es)"), "reports count of running TIA Portal processes");
+                check(ConnectFailureText.AttachFailed(1, new Exception("")).Contains("(no message)"), "[sentinel] empty exception message shows placeholder");
+            }
+            finally { TiaMcpServer.I18n.Loc.ResetForTests(); }
 
             // ---- #50 InitialAddress: rewrite IPs on default string (with trailing semicolon) ----
             const string def = "Version=16.0.0.0;CommunicationInterface=Industrial Ethernet;HostAccessPoint=S7ONLINE;HostAddress=192.168.0.2;PlcAddress=192.168.0.1;";

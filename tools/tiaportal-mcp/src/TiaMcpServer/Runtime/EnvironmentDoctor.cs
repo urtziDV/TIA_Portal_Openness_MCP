@@ -38,7 +38,7 @@ namespace TiaMcpServer.Runtime
         public static bool PreferSpanish => Loc.IsSpanish;
 
         /// <summary>The supported TIA majors. Messages must not promise more than the product delivers.</summary>
-        private const string SupportedVersions = "V20 / V21";
+        private const string SupportedVersions = "V19 / V20 / V21";
 
         public static List<Check> Run(int compiledTiaMajorVersion, int? detectedTiaMajorVersion)
         {
@@ -80,8 +80,8 @@ namespace TiaMcpServer.Runtime
                 NameEs = "Ensamblados de la API Openness",
                 DetailEn = probe.Ok ? "resolvable: " + probe.ResolvedDll : (probe.Problem ?? "not resolvable"),
                 DetailEs = probe.Ok ? "resuelto: " + probe.ResolvedDll : ("no resoluble — " + (probe.Problem ?? "causa desconocida")),
-                FixEn = probe.Ok ? null : "TIA can be installed without Openness. Re-run the TIA Portal setup and add the 'Openness' component, then confirm Siemens.Engineering.dll (V20) or Siemens.Engineering.Base.dll (V21) exists under <install>\\PublicAPI\\V<version>\\.",
-                FixEs = probe.Ok ? null : "TIA Portal puede instalarse sin Openness. Vuelve a ejecutar el instalador para añadir el componente 'Openness' y confirma que existe Siemens.Engineering.dll (V20) o Siemens.Engineering.Base.dll (V21) en <instalación>\\PublicAPI\\V<versión>\\.",
+                FixEn = probe.Ok ? null : "TIA can be installed without Openness. Re-run the TIA Portal setup and add the 'Openness' component, then confirm Siemens.Engineering.dll (V19/V20) or Siemens.Engineering.Base.dll (V21) exists under <install>\\PublicAPI\\V<version>\\.",
+                FixEs = probe.Ok ? null : "TIA Portal puede instalarse sin Openness. Vuelve a ejecutar el instalador para añadir el componente 'Openness' y confirma que existe Siemens.Engineering.dll (V19/V20) o Siemens.Engineering.Base.dll (V21) en <instalación>\\PublicAPI\\V<versión>\\.",
             };
         }
 
