@@ -125,6 +125,42 @@ Ejecuta el lanzador universal **`setup-mcp.bat`** (si hay varias versiones compi
 
 Los archivos existentes se respaldan como `*.bak` y se conservan tus demás servidores MCP. **Reinicia tu cliente IA** al terminar.
 
+### ¿Qué hacer justo después de ejecutar `setup-mcp.bat`?
+
+> **Importante — NO hace falta abrir `tia.cmd` ni `TiaMcpServer.exe` a mano.**
+> Si haces doble clic en `tia.cmd` (o lo ejecutas sin subcomandos) y ves una ventana negra esperando con `transport reading messages...`, **ciérrala con `Ctrl+C`**. Un servidor MCP (`stdio`) **lo arranca automáticamente tu cliente de IA en segundo plano** cuando hablas con él.
+
+1. **Cierra la ventana de `tia.cmd`** si la dejaste abierta.
+2. **Reinicia tu cliente IA** (Cursor, Claude Desktop, Claude Code, VS Code, Windsurf, Cline, Codex…) para que cargue la configuración escrita por `setup-mcp.bat`.
+   - Si tu cliente no se detectó automáticamente, ejecuta:
+     ```powershell
+     .\setup-mcp.bat --print --lang es
+     ```
+     y pega el bloque JSON/TOML en la configuración de servidores MCP de tu cliente.
+3. *(Opcional, recomendado para la primera prueba)* **Abre un proyecto en TIA Portal** (V19, V20 o V21) como haces normalmente.
+4. **Abre un chat en tu cliente IA y escríbele en español**, por ejemplo:
+   > *"Ejecuta `Bootstrap`, conéctate a TIA Portal, adjúntate al proyecto abierto y muéstrame el árbol de dispositivos y los bloques del PLC."*
+   - La primera conexión tarda **~10–25 segundos** mientras enlaza con Openness.
+   - Si aparece el diálogo de seguridad de **TIA Portal Openness**, pulsa **Sí** o **Sí a todo**.
+5. **Cuando quieras permitir cambios en el proyecto offline:** por defecto `setup-mcp.bat` registra el servidor en **modo seguro de solo lectura**. Para habilitar escritura offline (manteniendo bloqueada la descarga a un PLC real), ejecuta una vez:
+   ```powershell
+   .\setup-mcp.bat --allow-write --lang es
+   ```
+   y vuelve a reiniciar el cliente IA.
+
+#### ¿Para qué sirve entonces `tia.cmd`?
+
+Solo para **comandos directos desde terminal** (siempre con un subcomando detrás, sin cliente IA):
+
+```powershell
+.\tia.cmd doctor --lang es                                  # Diagnóstico del entorno
+.\tia.cmd describe "C:\ruta\proyecto.ap19" --plc PLC_1      # Ver bloques y árbol del proyecto
+.\tia.cmd compile  "C:\ruta\proyecto.ap19" --plc PLC_1      # Compilar desde consola
+.\tia.cmd gen mi_proyecto.yaml                              # Generar proyecto desde YAML/JSON
+.\tia.cmd patch cambios.yaml                                # Parchear un proyecto existente
+.\tia.cmd schema --lang es                                  # Ver referencia de campos YAML/JSON
+```
+
 ### Resumen de niveles de seguridad
 
 | Modo | Opciones / Variables | Cambios proyecto offline | Descarga / Escritura PLC real |

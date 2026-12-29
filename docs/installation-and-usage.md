@@ -125,6 +125,42 @@ Run the universal **`setup-mcp.bat`** (on multi-version PCs it prompts whether t
 
 Existing host config files are backed up as `*.bak` and other MCP servers are preserved. **Restart your AI client** after running `config`.
 
+### What to Do Right After Running `setup-mcp.bat`
+
+> **Important — You do NOT need to launch `tia.cmd` or `TiaMcpServer.exe` manually.**
+> If you double-click `tia.cmd` (or run it with no subcommand) and see a black console waiting on `transport reading messages...`, **close it with `Ctrl+C`**. A `stdio` MCP server is **started automatically in the background by your AI client** when you chat with it.
+
+1. **Close the `tia.cmd` window** if you left it open.
+2. **Restart your AI client** (Cursor, Claude Desktop, Claude Code, VS Code, Windsurf, Cline, Codex…) so it loads the configuration written by `setup-mcp.bat`.
+   - If your client was not auto-detected, run:
+     ```powershell
+     .\setup-mcp.bat --print --lang en
+     ```
+     and paste the printed JSON/TOML snippet into your client's MCP server configuration.
+3. *(Optional, recommended for your first test)* **Open a project in TIA Portal** (V19, V20, or V21) as usual.
+4. **Open a chat in your AI client and send a prompt**, for example:
+   > *"Call `Bootstrap`, connect to TIA Portal, attach to the open project, and show me the device tree and PLC blocks."*
+   - The first connection takes **~10–25 seconds** while attaching via Openness.
+   - If the **TIA Portal Openness** security prompt appears, click **Yes** or **Yes to all**.
+5. **When you want to allow offline project edits:** by default `setup-mcp.bat` registers the server in **safe read-only mode**. To enable offline project edits (while keeping live PLC downloads locked), run once:
+   ```powershell
+   .\setup-mcp.bat --allow-write --lang en
+   ```
+   and restart your AI client.
+
+#### What is `tia.cmd` for then?
+
+Only for **one-shot terminal commands** (always followed by a subcommand, with no AI client required):
+
+```powershell
+.\tia.cmd doctor --lang en                                  # Environment health check
+.\tia.cmd describe "C:\path\project.ap19" --plc PLC_1       # Inspect project tree & PLC blocks
+.\tia.cmd compile  "C:\path\project.ap19" --plc PLC_1       # Compile from console
+.\tia.cmd gen my_project.yaml                               # Generate a project from YAML/JSON
+.\tia.cmd patch changes.yaml                                # Patch an existing project
+.\tia.cmd schema --lang en                                  # Print YAML/JSON field reference
+```
+
 ### Safety Tiers Summary
 
 | Mode | Flags / Env Vars | Offline Project Edits | Live PLC Downloads / Writes |

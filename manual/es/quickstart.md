@@ -1,53 +1,97 @@
-# Inicio Rápido — TIA Portal MCP (Edición Paquete)
+# Inicio Rápido — Manual de Usuario TIA Portal MCP (v2.8.1)
 
 [English](../quickstart.md) · **Español**
 
-Este documento coincide con el **`README.es.md`** raíz (y **`README.md`** en inglés): los paquetes precompilados incluyen **`TiaMcpServer.exe`**, por lo que normalmente **no** necesitas ejecutar `dotnet build` salvo que desarrolles o modifiques el servidor desde el código fuente.
+Este manual resume cómo compilar, registrar y empezar a usar **TIA Portal Openness MCP** con **TIA Portal V19, V20 o V21** usando los lanzadores universales `setup-mcp.bat` y `tia.cmd`. Para la guía completa paso a paso, consulta [`docs/es/installation-and-usage.md`](../../docs/es/installation-and-usage.md).
 
 ---
 
 ## 1. Requisitos Previos
 
-- **Windows**, **.NET Framework 4.8**
-- **TIA Portal** (**V21** recomendado; otras versiones principales dependen de ensamblados PublicAPI coincidentes)
-- El usuario pertenece al grupo de Windows **`Siemens TIA Openness`**: `whoami /groups | findstr Openness`
-- Variable de entorno **`TiaPortalLocation`** apuntando a la raíz de instalación de Portal, p. ej.:
-  `D:\app\TIA21\Portal V21` o `C:\Program Files\Siemens\Automation\Portal V21`
-- Aprobar el diálogo de acceso de **Openness** en TIA Portal en la primera conexión
+- **Windows 10/11 (x64)**, **.NET Framework 4.8** y **.NET SDK 8.0+**
+- **TIA Portal V19, V20 o V21** instalado **con el componente Openness**
+- Usuario actual de Windows dentro del grupo local **`Siemens TIA Openness`**:
+  `whoami /groups | findstr Openness` *(tras añadirte, cierra sesión en Windows y vuelve a entrar)*
+- Aprobar el diálogo de seguridad de **Openness** en TIA Portal la primera vez que se conecte
 
 ---
 
-## 2. Verificación del paquete (offline)
+## 2. Compilar y Verificar (desde código fuente)
 
-Desde la raíz del repositorio / paquete (carpeta que contiene `README.md`):
+Este repositorio **no distribuye binarios precompilados**. Compila localmente con autodetección (compila cada versión instalada V19/V20/V21 en su propia carpeta `runtime\v<ver>\` con `SHA256SUMS.txt`, 100 % MIT por defecto):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Validate-Bundle.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1
+.\tia.cmd doctor --lang es
+```
+
+Para añadir tu usuario al grupo `Siemens TIA Openness` automáticamente (solicita UAC):
+
+```powershell
+.\tia.cmd doctor --fix --lang es
 ```
 
 ---
 
-## 3. Conectar MCP — **stdio recomendado**
+## 3. Registrar en tu Cliente IA — **stdio recomendado**
 
-Copia `cursor-mcp.example.json` a la configuración de tu cliente. Establece `command` a la **ruta absoluta** de:
+Ejecuta el lanzador universal **`setup-mcp.bat`** en la raíz del repositorio:
 
-`tools\tiaportal-mcp\src\TiaMcpServer\bin\Release\net48\TiaMcpServer.exe` (o `runtime\v21\TiaMcpServer.exe` en un clon de git)
+- Si tienes **1 versión compilada**, la registra automáticamente como `tia-portal`.
+- Si tienes **2 o más versiones compiladas**, te permite registrar **todas en paralelo sin conflicto** (`tia-portal-v19`, `tia-portal-v20`, `tia-portal-v21`) o ejecutar directamente `.\setup-mcp.bat --all --lang es`.
+- Por defecto registra el servidor en **modo seguro de solo lectura**.
 
-Reinicia el cliente. Primeras llamadas de automatización: **`Bootstrap`** → **`Connect`** → **`GetProjectTree`**.
+---
 
-**Documentos estáticos incluidos en este paquete:**
+## 4. Después de ejecutar `setup-mcp.bat`: ¿qué hay que hacer?
+
+> **Importante — NO hace falta abrir `tia.cmd` ni `TiaMcpServer.exe` a mano.**
+> Si haces doble clic en `tia.cmd` (o lo ejecutas sin argumentos) y ves una ventana negra parada en `transport reading messages...`, **ciérrala con `Ctrl+C`**. El servidor MCP (`stdio`) **lo arranca automáticamente tu cliente de IA en segundo plano** cada vez que hablas con él.
+
+1. **Cierra** la ventana de `tia.cmd` si la dejaste abierta.
+2. **Reinicia tu cliente de IA** (Cursor, Claude Desktop, Claude Code, VS Code, Windsurf, Cline, Codex…) para que cargue la configuración escrita por `setup-mcp.bat`.
+   - Si tu cliente no salió en la lista de autodetección, ejecuta:
+     ```powershell
+     .\setup-mcp.bat --print --lang es
+     ```
+     y pega el bloque JSON/TOML en la configuración de servidores MCP de tu cliente.
+3. *(Opcional, recomendado para la primera prueba)* **Abre tu proyecto en TIA Portal** (V19, V20 o V21) como haces normalmente.
+4. **Abre un chat en tu cliente IA y escríbele en español**, por ejemplo:
+   > *"Ejecuta `Bootstrap`, conéctate a TIA Portal, adjúntate al proyecto abierto y muéstrame el árbol de dispositivos y los bloques del PLC."*
+   - La primera conexión tarda unos **10–25 segundos** mientras enlaza con Openness.
+   - Si aparece el diálogo de acceso de **TIA Portal Openness**, pulsa **Sí** o **Sí a todo**.
+5. **Cuando quieras permitir cambios en el proyecto offline:** vuelve a ejecutar:
+   ```powershell
+   .\setup-mcp.bat --allow-write --lang es
+   ```
+   y reinicia tu cliente IA *(la descarga a un PLC real sigue bloqueada salvo que añadas explícitamente `--allow-plc-download`)*.
+
+### ¿Para qué sirve entonces `tia.cmd`?
+
+Solo para **comandos directos desde terminal** (siempre con un subcomando detrás, sin necesidad de cliente IA):
+
+```powershell
+.\tia.cmd doctor --lang es                                  # Diagnóstico del entorno
+.\tia.cmd describe "C:\ruta\proyecto.ap19" --plc PLC_1      # Ver bloques y árbol del proyecto
+.\tia.cmd compile  "C:\ruta\proyecto.ap19" --plc PLC_1      # Compilar desde consola
+.\tia.cmd gen mi_proyecto.yaml                              # Generar proyecto desde YAML/JSON
+.\tia.cmd patch cambios.yaml                                # Parchear un proyecto existente
+.\tia.cmd schema --lang es                                  # Ver referencia de campos YAML/JSON
+```
+
+**Documentos estáticos incluidos en este repositorio:**
 
 - `manifest/tools-list.json` — nombres / capas de herramientas
 - `docs/tool-capability-matrix.md` — matriz de capacidades
 
-Cuando el servidor está en ejecución, **`tools/list`** (o el selector de herramientas de tu cliente) es la lista en tiempo de ejecución **autoritativa** — los recuentos pueden variar ligeramente entre compilaciones.
+Cuando el servidor está en ejecución, **`tools/list`** (o el selector de herramientas de tu cliente) es la lista en tiempo de ejecución **autoritativa** — los recuentos pueden variar según perfil (`lite` vs `--full`).
 
 ---
 
-## 4. Transporte HTTP (avanzado)
+## 5. Transporte HTTP (avanzado)
 
 ```powershell
-TiaMcpServer.exe --transport http --http-prefix http://127.0.0.1:8765/ --http-api-key <secret>
+.\runtime\v19\TiaMcpServer.exe --transport http --http-prefix http://127.0.0.1:8765/ --http-api-key <secret>
 ```
 
 - **`GET /mcp/health`** — solo comprobación de vida (liveness)
@@ -55,28 +99,31 @@ TiaMcpServer.exe --transport http --http-prefix http://127.0.0.1:8765/ --http-ap
 
 ---
 
-## 5. Primeras comprobaciones dentro de la sesión TIA
+## 6. Primeras comprobaciones dentro de la sesión TIA
 
 Pide a tu asistente que ejecute:
 
 1. `RunCapabilitySelfTest` — prueba rápida de entorno
 2. Con un proyecto abierto: `Connect` → `AttachToOpenProject` o crear con `CreateProject` → `GetProjectTree`
+3. Ejemplo de inspección: *"Explícame qué hace el bloque `Main` o `FB_Motor`."* / *"Compila `PLC_1` y dime si hay errores o avisos."*
 
 ---
 
-## 6. Qué no puede hacer Openness
+## 7. Qué no puede hacer Openness
 
 Lectura/escritura de RUN/STOP de la CPU, búfer de diagnóstico y borrado selectivo de forzados como operaciones discretas en tiempo de ejecución — consulta **`openness-limitations.md`**. Prefiere **OPC UA** para datos en tiempo de ejecución.
 
 ---
 
-## 7. Resolución de problemas
+## 8. Resolución de problemas
 
 | Síntoma | Solución |
 |---|---|
-| `TIA Portal not running` | Inicia TIA primero |
+| Ventana negra parada en `transport reading messages...` | Es normal si abriste `tia.cmd` sin subcomando: ciérrala con `Ctrl+C` y deja que tu cliente IA lo arranque solo |
+| `TIA Portal not running` | Inicia TIA primero (o deja que Openness lo lance en modo headless) |
 | Árbol vacío | Abre un proyecto o usa `CreateProject` / `AttachToOpenProject` |
-| Openness denegado | Grupo de Windows + diálogo de autorización en TIA |
+| Openness denegado | Grupo `Siemens TIA Openness` + cerrar/abrir sesión + diálogo de autorización en TIA |
+| Herramienta bloqueada por solo lectura | Vuelve a ejecutar `.\setup-mcp.bat --allow-write --lang es` y reinicia tu cliente IA |
 | MCP HTTP se queda colgado | No hagas POST sueltos; usa un cliente stdio o un cliente MCP completo |
 
 Más información: **`error-model.md`**. Recetas en lenguaje natural: **`TIA_NL_INTENT_RECIPES.md`**.
