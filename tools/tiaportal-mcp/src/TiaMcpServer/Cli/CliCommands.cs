@@ -194,30 +194,36 @@ namespace TiaMcpServer.Cli
 
         private static int Config(string[] args)
         {
+            var installedVersions = TiaMcpServer.Siemens.Engineering.DetectAllTiaMajorVersions();
+            int compiled = TiaMcpServer.Siemens.EngineRouter.CompiledTiaMajorVersion;
             int ver = int.TryParse(Opt(args, "--tia-major-version"), out var v) && v > 0
                 ? v
-                : (TiaMcpServer.Siemens.Engineering.DetectTiaMajorVersion() ?? 21);
+                : (installedVersions.Contains(compiled) ? compiled : (installedVersions.Count > 0 ? installedVersions[0] : compiled));
             string exe = McpConfigInstaller.ExeForVersion(ver);
             bool full = Flag(args, "--full");
             bool allowWrite = Flag(args, "--allow-write");
             bool allowPlcDownload = Flag(args, "--allow-plc-download");
             string? lang = Loc.Normalize(Opt(args, "--lang"));
             string? auditLog = Opt(args, "--audit-log");
+            string? rawName = Opt(args, "--name");
+            string serverKey = !string.IsNullOrWhiteSpace(rawName)
+                ? McpConfigInstaller.NormalizeServerKey(rawName)
+                : (Flag(args, "--versioned-name") ? McpConfigInstaller.VersionedServerKey(ver) : McpConfigInstaller.ServerKey);
 
             if (Flag(args, "--print"))
             {
-                Console.WriteLine("Claude Desktop / Claude Code / Cursor (mcpServers):");
-                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.McpServers, full, allowWrite, allowPlcDownload, lang, auditLog));
+                Console.WriteLine($"Claude Desktop / Claude Code / Cursor (mcpServers) [{serverKey} — TIA V{ver}]:");
+                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.McpServers, full, allowWrite, allowPlcDownload, lang, auditLog, serverKey));
                 Console.WriteLine();
-                Console.WriteLine("VS Code — %APPDATA%\\Code\\User\\mcp.json (servers):");
-                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.VsCode, full, allowWrite, allowPlcDownload, lang, auditLog));
+                Console.WriteLine($"VS Code — %APPDATA%\\Code\\User\\mcp.json (servers) [{serverKey} — TIA V{ver}]:");
+                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.VsCode, full, allowWrite, allowPlcDownload, lang, auditLog, serverKey));
                 Console.WriteLine();
                 Console.WriteLine(Loc.T(
                     "Gemini CLI / Windsurf / Cline use the same mcpServers shape as the first snippet.",
                     "Gemini CLI / Windsurf / Cline usan el mismo formato mcpServers del primer bloque."));
                 Console.WriteLine();
-                Console.WriteLine("Codex — %USERPROFILE%\\.codex\\config.toml (TOML):");
-                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.CodexToml, full, allowWrite, allowPlcDownload, lang, auditLog));
+                Console.WriteLine($"Codex — %USERPROFILE%\\.codex\\config.toml (TOML) [{serverKey} — TIA V{ver}]:");
+                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.CodexToml, full, allowWrite, allowPlcDownload, lang, auditLog, serverKey));
                 return 0;
             }
 
@@ -238,7 +244,7 @@ namespace TiaMcpServer.Cli
 
                 try
                 {
-                    Console.WriteLine("  [ok]     " + h.Name + ": " + McpConfigInstaller.Apply(h.ConfigPath, exe, ver, h.Style, full, allowWrite, allowPlcDownload, lang, auditLog));
+                    Console.WriteLine("  [ok]     " + h.Name + ": " + McpConfigInstaller.Apply(h.ConfigPath, exe, ver, h.Style, full, allowWrite, allowPlcDownload, lang, auditLog, serverKey));
                     done++;
                 }
                 catch (Exception ex)
@@ -260,9 +266,9 @@ namespace TiaMcpServer.Cli
 
             Console.WriteLine(done > 0
                 ? Loc.F(
-                    "Configured {0} host(s) for TIA V{1} -> {2} [{3}] [{4}]. Restart the AI client to load it. (original config backed up as *.bak)",
-                    "Configurado(s) {0} cliente(s) para TIA V{1} -> {2} [{3}] [{4}]. Reinicia el cliente IA para cargarlo. (configuración previa guardada como *.bak)",
-                    done, ver, exe, profileDesc, safetyMode)
+                    "Configured {0} host(s) as '{1}' for TIA V{2} -> {3} [{4}] [{5}]. Restart the AI client to load it. (original config backed up as *.bak)",
+                    "Configurado(s) {0} cliente(s) como '{1}' para TIA V{2} -> {3} [{4}] [{5}]. Reinicia el cliente IA para cargarlo. (configuración previa guardada como *.bak)",
+                    done, serverKey, ver, exe, profileDesc, safetyMode)
                 : Loc.T(
                     "No host config written. Targeted host not found, or use `config --print` to copy the snippet manually.",
                     "No se escribió ninguna configuración. Cliente no encontrado; usa `config --print` para copiar el bloque manualmente."));
@@ -290,10 +296,11 @@ namespace TiaMcpServer.Cli
                     Console.WriteLine($"         {(es ? "solución" : "fix")}: {fixHint}");
             }
 
-            var detected = TiaMcpServer.Siemens.Engineering.DetectTiaMajorVersion();
+            var allInstalled = TiaMcpServer.Siemens.Engineering.DetectAllTiaMajorVersions();
+            int? detected = allInstalled.Count > 0 ? allInstalled[0] : (int?)null;
             int compiled = TiaMcpServer.Siemens.EngineRouter.CompiledTiaMajorVersion;
 
-            foreach (var c in Runtime.EnvironmentDoctor.Run(compiled, detected))
+            foreach (var c in Runtime.EnvironmentDoctor.Run(compiled, detected, allInstalled))
             {
                 Line(c.Ok, c.Name(es), c.Detail(es), c.Fix(es));
                 if (c.Gating) ready &= c.Ok;
@@ -321,20 +328,25 @@ namespace TiaMcpServer.Cli
 
             foreach (var h in McpConfigInstaller.KnownHosts())
             {
-                string? cmd = McpConfigInstaller.RegisteredCommand(h);
-                bool present = cmd != null;
-                bool exeOk = present && File.Exists(cmd!);
-                string mark = !present ? " -- " : (exeOk ? " ok " : "FAIL");
-                string state = !present
-                    ? (es ? "no registrado" : "not registered")
-                    : exeOk
-                        ? (es ? "tia-portal registrado" : "tia-portal registered")
-                        : (es ? "registrado, pero el ejecutable no existe: " + cmd : "registered, but the engine it points at is missing: " + cmd);
-                Console.WriteLine($"  [{mark}] {(es ? "Configuración cliente IA" : "AI host config")} — {h.Name}: {state}");
-                if (present && !exeOk)
-                    Console.WriteLine("         " + (es
-                        ? $"solución: ejecuta `tia config --host {h.Name.Split(' ')[0].ToLowerInvariant()}` para apuntar al motor compilado."
-                        : $"fix: run `tia config --host {h.Name.Split(' ')[0].ToLowerInvariant()}` to repoint it at this bundle's engine."));
+                var cmds = McpConfigInstaller.RegisteredCommands(h);
+                if (cmds.Count == 0)
+                {
+                    Console.WriteLine($"  [ -- ] {(es ? "Configuración cliente IA" : "AI host config")} — {h.Name}: {(es ? "no registrado" : "not registered")}");
+                    continue;
+                }
+                foreach (var kv in cmds.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    bool exeOk = File.Exists(kv.Value);
+                    string mark = exeOk ? " ok " : "FAIL";
+                    string state = exeOk
+                        ? (es ? $"{kv.Key} registrado" : $"{kv.Key} registered")
+                        : (es ? $"{kv.Key} registrado, pero el ejecutable no existe: {kv.Value}" : $"{kv.Key} registered, but the engine it points at is missing: {kv.Value}");
+                    Console.WriteLine($"  [{mark}] {(es ? "Configuración cliente IA" : "AI host config")} — {h.Name}: {state}");
+                    if (!exeOk)
+                        Console.WriteLine("         " + (es
+                            ? $"solución: ejecuta `tia config --host {h.Name.Split(' ')[0].ToLowerInvariant()} --name {kv.Key}` para apuntar al motor compilado."
+                            : $"fix: run `tia config --host {h.Name.Split(' ')[0].ToLowerInvariant()} --name {kv.Key}` to repoint it at this bundle's engine."));
+                }
             }
             Console.WriteLine(es
                 ? "         (registrar en todos los clientes detectados: tia config)"
@@ -406,8 +418,10 @@ USAGE
   tia import   <project.apXX> --plc NAME --from DIR [--no-overwrite]
   tia prewarm  [--stop]                                   Hold a headless instance open (~1s attach after)
   tia config   [--host claude|claude-code|cursor|vscode|codex|gemini|windsurf|cline]
-               [--print] [--full] [--lang en|es] [--allow-write] [--allow-plc-download] [--audit-log PATH]
+               [--name KEY | --versioned-name] [--print] [--full] [--lang en|es]
+               [--allow-write] [--allow-plc-download] [--audit-log PATH]
                                                           Register this MCP into detected AI hosts (safe read-only by default).
+                                                          Use --versioned-name to register side-by-side (tia-portal-v19, tia-portal-v20, ...).
   tia doctor   [--fix] [--lang en|es]                     Environment check: TIA install, exe/version match, Openness
                                                           group, AI host configs. --fix auto-adds the Openness group.
   tia schema                                              Print the spec field reference
@@ -428,8 +442,10 @@ USO
   tia import   <project.apXX> --plc NAME --from DIR [--no-overwrite]
   tia prewarm  [--stop]                                   Mantiene una instancia headless abierta (~1s al reconectar)
   tia config   [--host claude|claude-code|cursor|vscode|codex|gemini|windsurf|cline]
-               [--print] [--full] [--lang en|es] [--allow-write] [--allow-plc-download] [--audit-log RUTA]
+               [--name KEY | --versioned-name] [--print] [--full] [--lang en|es]
+               [--allow-write] [--allow-plc-download] [--audit-log RUTA]
                                                           Registra este MCP en clientes IA detectados (solo lectura por defecto).
+                                                          Usa --versioned-name para registrar varias versiones a la vez (tia-portal-v19, tia-portal-v20...).
   tia doctor   [--fix] [--lang en|es]                     Comprobación de entorno: TIA, versión, grupo Openness y clientes IA.
   tia schema                                              Muestra la referencia de campos de especificación
   tia version

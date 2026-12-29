@@ -104,6 +104,8 @@ namespace TiaMcpServer.Tests
             PublicUxTests.Run(Check);
             Console.WriteLine("== i18n (Loc), two-tier ReadOnlyPolicy, AuditLogger redaction, optional S7CommPlus guard ==");
             I18nAndSafetyPolicyTests.Run(Check, Skip);
+            Console.WriteLine("== Multi-version side-by-side MCP config registration (JSON / VS Code / Codex TOML) ==");
+            MultiVersionConfigTests.Run(Check);
 
             Console.WriteLine(_fail == 0
                 ? $"{_pass} passed, {_fail} failed, {_skip} skipped."

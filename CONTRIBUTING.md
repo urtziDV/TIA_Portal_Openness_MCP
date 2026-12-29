@@ -14,9 +14,8 @@ Most problems on Windows + Openness are environment problems, and the bundle can
 tell you which one:
 
 ```bat
-tia.cmd doctor          :: TIA V21
-tia-v20.cmd doctor      :: TIA V20
-tia-v19.cmd doctor      :: TIA V19
+tia.cmd doctor                         :: Auto-detect installed TIA Portal (V19/V20/V21)
+tia.cmd doctor --tia-major-version 19  :: Explicit target on multi-version machines
 ```
 
 It checks the TIA installation, the exe/version match, the local

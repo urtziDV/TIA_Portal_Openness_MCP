@@ -23,7 +23,7 @@ Starting with **v2.0**, the **same executable supports two modes** sharing the s
 
 ### Option A: Use as an MCP Server (in your IDE)
 
-Point `command` in your MCP client config to the executable (**Release zip: `tools\...\bin\Release` for V21, `bin-v20\Release` for V20; git clone: `runtime\v21`**). Double-click **`setup-mcp.bat`** (or **`setup-mcp-v20.bat`**) in the repo root to write configs automatically:
+Double-click the universal **`setup-mcp.bat`** in the repo root to detect built engines (V19/V20/V21) and write configs automatically. If multiple versions are built on the same machine, run **`setup-mcp.bat --all`** (or pick `[A]` in the prompt) to register conflict-free side-by-side entries (`tia-portal-v19`, `tia-portal-v20`, `tia-portal-v21`). Manual example:
 
 ```json
 {
@@ -47,7 +47,7 @@ Once configured, describe what you need in chat (e.g., "Connect to TIA Portal an
 
 ### Option B: Use as a CLI (`tia`)
 
-1. **Enable the `tia` command** (one-time): add the root directory containing `tia.cmd` (V21) / `tia-v20.cmd` (V20) to your `PATH` (or invoke the executable directly by full path).
+1. **Enable the `tia` command** (one-time): add the root directory containing the universal `tia.cmd` (V19 / V20 / V21) to your `PATH` (or invoke the executable directly by full path).
 2. **Run commands**:
    ```text
    tia gen   project.yaml              # Build a complete project from a spec
@@ -109,7 +109,7 @@ save: true
 ## 5. FAQ
 
 - **Why is it slow?** Cold-starting headless TIA on first connect takes ~10–28s; run `tia prewarm` (or `scripts\prewarm.bat`) to drop subsequent connects to ~1s. `CreateProject / AddDevice / Save` durations are inherent to Openness.
-- **V20 or V21?** Use the exe matching your TIA major version (zip: `bin\Release` = V21, `bin-v20\Release` = V20; git clone includes `runtime\v21` = V21 only). If mismatched, the exe attempts to forward to its sibling executable.
+- **Multiple TIA versions (V19 / V20 / V21)?** `scripts\Build-Server.ps1` auto-detects and builds each installed version into its own `runtime\v<ver>\` folder. `tia.cmd` selects the right engine via `--tia-major-version 19|20|21`, `TIA_MAJOR_VERSION`, or `.ap19`/`.ap20`/`.ap21` extension; `setup-mcp.bat --all` registers all built versions side-by-side as `tia-portal-vXX`.
 - **Want to see the GUI?** Add `--with-ui` (in MCP `args` or after CLI commands) to launch the full TIA Portal UI (slower).
 - **Garbled non-ASCII characters?** Output is forced to UTF-8; save `.scl` files as UTF-8 with **BOM**.
 - **Relative project paths?** CLI resolves project paths relative to your current working directory.

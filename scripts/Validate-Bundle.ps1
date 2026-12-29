@@ -43,8 +43,12 @@ Write-Host "Bundle root: $root"
 # Source-only checkouts intentionally ship no precompiled binaries. If a local build exists,
 # verify its FindTools bridge and version consistency; otherwise confirm the build script exists.
 $exeCandidates = @(
+    (Join-Path $root "runtime\v21\TiaMcpServer.exe"),
+    (Join-Path $root "runtime\v20\TiaMcpServer.exe"),
+    (Join-Path $root "runtime\v19\TiaMcpServer.exe"),
     (Join-Path $root "tools\tiaportal-mcp\src\TiaMcpServer\bin\Release\net48\TiaMcpServer.exe"),
-    (Join-Path $root "runtime\v21\TiaMcpServer.exe")
+    (Join-Path $root "tools\tiaportal-mcp\src\TiaMcpServer\bin-v20\Release\net48\TiaMcpServer.exe"),
+    (Join-Path $root "tools\tiaportal-mcp\src\TiaMcpServer\bin-v19\Release\net48\TiaMcpServer.exe")
 )
 $exe = $exeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $exe) {
@@ -58,9 +62,8 @@ if (-not $exe) {
     Ok "TiaMcpServer.exe present ($exe)"
 }
 
-# Sentinel: every launcher must exist and reference TiaMcpServer.exe.
-$launchers = @('tia.cmd', 'tia-v19.cmd', 'tia-v20.cmd', 'setup-mcp.bat', 'setup-mcp-v19.bat', 'setup-mcp-v20.bat',
-               'scripts\prewarm.bat', 'scripts\generate-project.bat')
+# Sentinel: every universal launcher must exist and reference TiaMcpServer.exe.
+$launchers = @('tia.cmd', 'setup-mcp.bat', 'scripts\prewarm.bat', 'scripts\generate-project.bat')
 foreach ($rel in $launchers) {
     $lp = Join-Path $root $rel
     if (-not (Test-Path -LiteralPath $lp)) { Fail ("Missing launcher: " + $rel); continue }
@@ -219,11 +222,13 @@ if ((Test-Path -LiteralPath $changelog) -and (Test-Path -LiteralPath $csproj) -a
             }
         }
 
-        $localExe = Join-Path $root "runtime\v21\TiaMcpServer.exe"
-        if (Test-Path -LiteralPath $localExe) {
-            $fileVersion = (Get-Item -LiteralPath $localExe).VersionInfo.FileVersion
-            if ($fileVersion -notlike ("{0}*" -f $version)) {
-                Fail ("Version mismatch: CHANGELOG says {0}, runtime\v21\TiaMcpServer.exe reports {1} — rebuild with scripts\Build-Server.ps1" -f $version, $fileVersion)
+        foreach ($rtVer in @("v21", "v20", "v19")) {
+            $localExe = Join-Path $root "runtime\$rtVer\TiaMcpServer.exe"
+            if (Test-Path -LiteralPath $localExe) {
+                $fileVersion = (Get-Item -LiteralPath $localExe).VersionInfo.FileVersion
+                if ($fileVersion -notlike ("{0}*" -f $version)) {
+                    Fail ("Version mismatch: CHANGELOG says {0}, runtime\$rtVer\TiaMcpServer.exe reports {1} — rebuild with scripts\Build-Server.ps1" -f $version, $fileVersion)
+                }
             }
         }
 

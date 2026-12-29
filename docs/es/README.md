@@ -14,7 +14,7 @@
 ## Conectar un Cliente de IA (Cursor / Claude / VS Code — Ruta MCP)
 
 1. [`installation-and-usage.md`](installation-and-usage.md) — **guía completa paso a paso de instalación, compilación, registro IA y uso (V19/V20/V21)**
-2. Pasos de configuración en el `README.es.md` raíz — haz doble clic en `setup-mcp.bat` (`setup-mcp-v20.bat` / `setup-mcp-v19.bat`) para registrar clientes automáticamente
+2. Pasos de configuración en el `README.es.md` raíz — haz doble clic en el `setup-mcp.bat` universal (autodetecta V19/V20/V21; `--all` registra todas sin conflicto)
 3. [`overview-and-usage.md`](overview-and-usage.md) — rutas de configuración de clientes, configuración manual y preguntas frecuentes
 4. [`../mcp-ide-and-tool-visibility.md`](../mcp-ide-and-tool-visibility.md) — por qué un IDE puede mostrar menos herramientas (caché/límites del cliente o modo ligero, no un paquete recortado)
 

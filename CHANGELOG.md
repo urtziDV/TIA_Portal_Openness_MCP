@@ -1,5 +1,23 @@
 ﻿# Change Log
 
+## [2.8.1] - 2026-12-29 - Universal Multi-Version Launchers & Side-by-Side MCP Registration
+
+### Added
+- **Universal conflict-free launchers**: `tia.cmd` and `setup-mcp.bat` now auto-detect TIA Portal **V19 / V20 / V21** and support explicit version selection via `--tia-major-version`, `TIA_MAJOR_VERSION`, or `.ap19/.ap20/.ap21` project extensions — never silently falling back to a wrong version.
+- **Side-by-side multi-version MCP registration**: `setup-mcp.bat --all` and `tia config --versioned-name` / `--name <key>` register `tia-portal-v19`, `tia-portal-v20`, and `tia-portal-v21` side-by-side in JSON (`mcpServers` / VS Code `servers`) and Codex TOML without overwriting each other.
+- **Multi-version runtime & diagnostics**: `Engineering.DetectAllTiaMajorVersions()`, safe fallback in `Program.cs` only when the compiled version is actually installed, and multi-entry validation in `tia doctor` across all registered `tia-portal*` host entries.
+- **Auto-detecting `scripts/Build-Server.ps1`**: `-TiaVersion auto` (new default) detects every installed TIA Portal (V19/V20/V21) and builds each into its own isolated `runtime\v<ver>\` folder with its own `SHA256SUMS.txt`.
+- **Unit tests**: `MultiVersionConfigTests.cs` (+20 assertions covering key validation and side-by-side coexistence across all 3 host config styles).
+
+### Changed
+- Updated `scripts/prewarm.bat`, `scripts/generate-project.bat`, `scripts/Validate-Bundle.ps1`, and all bilingual docs (`README*.md`, `docs/`, `CONTRIBUTING.md`, `cursor-mcp.example.json`, issue template) for the universal launchers.
+
+### Removed
+- Removed version-suffixed root launchers: `tia-v19.cmd`, `tia-v20.cmd`, `setup-mcp-v19.bat`, and `setup-mcp-v20.bat`.
+
+### Verification
+- `scripts/Run-LocalChecks.ps1 -AllowLocalRuntime`: **ALL 4 GATES PASSED** (0 CJK, 0 promo, 0 unexpected binaries, 0 dead tool references, `Validate-Bundle.ps1 -Strict` PASSED for `2.8.1`, offline suite **821 passed, 0 failed, 0 skipped**).
+
 ## [2.8.0] - 2026-12-29 - Bilingual EN/ES, TIA Portal V19 Support, Source-Only Builds, Two-Tier Safety & SBOM
 
 ### Added

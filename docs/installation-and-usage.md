@@ -1,4 +1,4 @@
-# Installation & Usage Guide (v2.8.0)
+# Installation & Usage Guide (v2.8.1)
 
 **English** · [Español](es/installation-and-usage.md)
 
@@ -37,10 +37,12 @@ Run `scripts\Build-Server.ps1` matching your installed TIA Portal major version:
 # TIA Portal V21 (default, pure MIT):
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21
 
-# TIA Portal V20 (pure MIT):
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 20
+# Auto-detect every installed TIA Portal (V19/V20/V21) and build each into runtime\v<ver>\:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1
 
-# TIA Portal V19 (pure MIT):
+# Or target a single version explicitly:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 20
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 19
 ```
 
@@ -78,16 +80,17 @@ See [../third-party/NOTICE.md](../third-party/NOTICE.md) and [safety-and-licensi
 
 ## 4. Check Environment & Add Openness Group
 
-Use the launcher matching your TIA version (`tia.cmd` for V21, `tia-v20.cmd` for V20, `tia-v19.cmd` for V19):
+Use the universal launcher **`tia.cmd`** — it automatically selects the built engine matching `--tia-major-version 19|20|21`, the `TIA_MAJOR_VERSION` env var, a `.ap19`/`.ap20`/`.ap21` project argument, or the highest built version (`V21` -> `V20` -> `V19`):
 
 ```powershell
-# Read-only health check:
+# Read-only health check (auto-detected):
 .\tia.cmd doctor --lang en
-.\tia-v20.cmd doctor --lang en
-.\tia-v19.cmd doctor --lang en
+
+# Target a specific version on multi-version PCs:
+.\tia.cmd doctor --tia-major-version 19 --lang en
 
 # Auto-add your Windows user to 'Siemens TIA Openness' (prompts UAC):
-.\tia-v19.cmd doctor --fix --lang en
+.\tia.cmd doctor --fix --lang en
 ```
 
 > **Important:** After adding yourself to `Siemens TIA Openness`, **sign out of Windows and sign back in** (or reboot). Group membership does not take effect in the current session.
@@ -98,9 +101,12 @@ Use the launcher matching your TIA version (`tia.cmd` for V21, `tia-v20.cmd` for
 
 Supported automatically: **Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf, Cline**.
 
-Run the setup script (`setup-mcp.bat` for V21, `setup-mcp-v20.bat` for V20, `setup-mcp-v19.bat` for V19), or use the CLI directly:
+Run the universal **`setup-mcp.bat`** (on multi-version PCs it prompts whether to register all side-by-side without conflict or a single version), or use the CLI directly:
 
 ```powershell
+# Multi-version side-by-side (creates tia-portal-v19, tia-portal-v20, ... with zero conflict):
+.\setup-mcp.bat --all --lang en
+
 # Safe read-only mode (DEFAULT — recommended for inspecting existing projects):
 .\tia.cmd config --lang en
 

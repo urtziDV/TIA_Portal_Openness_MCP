@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "tia-portal": {
-      "comment": "Recommended: run setup-mcp.bat (or setup-mcp-v20.bat for V20) to configure automatically. For manual setup, build from source with scripts/Build-Server.ps1 (outputs to tools\\tiaportal-mcp\\src\\TiaMcpServer\\bin\\Release\\net48\\TiaMcpServer.exe, or bin-v20\\Release\\net48 for V20) or point to runtime\\v21\\TiaMcpServer.exe if present. Runs in safe read-only mode by default; opt in to writes or downloads explicitly with --allow-write, --allow-plc-download, and optionally --audit-log <path>. Use --lang en or --lang es for localization, and --tia-portal-location for non-default TIA installs.",
+      "comment": "Recommended: run setup-mcp.bat (auto-detects V19/V20/V21; use --all on multi-version PCs for conflict-free side-by-side tia-portal-vXX entries). For manual setup, build from source with scripts/Build-Server.ps1 (outputs to runtime\\v<ver>\\TiaMcpServer.exe and tools\\tiaportal-mcp\\src\\TiaMcpServer\\bin*\\Release\\net48\\TiaMcpServer.exe). Runs in safe read-only mode by default; opt in to writes or downloads explicitly with --allow-write, --allow-plc-download, and optionally --audit-log <path>. Use --lang en or --lang es for localization, and --tia-portal-location for non-default TIA installs.",
       "command": "C:\\REPLACE_ME\\TIA_Portal_Openness_MCP\\tools\\tiaportal-mcp\\src\\TiaMcpServer\\bin\\Release\\net48\\TiaMcpServer.exe",
       "args": ["--tia-major-version", "21", "--lang", "en"],
       "env": {}

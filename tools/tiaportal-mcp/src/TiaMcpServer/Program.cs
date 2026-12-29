@@ -86,9 +86,22 @@ namespace TiaMcpServer
                         Environment.Exit(routedExit);
                         return;
                     }
-                    LogDiag($"WARN: TIA V{tiaMajorVersion} requested but this exe is built for V{EngineRouter.CompiledTiaMajorVersion} " +
-                            $"and no V{tiaMajorVersion} sibling exe was found next to it — Siemens assembly load will likely fail. " +
-                            $"Build the V{tiaMajorVersion} engine with scripts\\Build-Server.ps1 -TiaVersion {tiaMajorVersion}, or pass --tia-major-version {EngineRouter.CompiledTiaMajorVersion} to force.");
+                    // Multi-version workstation safety: when no explicit --tia-major-version was requested
+                    // and no sibling exe exists for the highest detected portal, fall back safely ONLY if
+                    // this binary's own compiled version is actually installed on the machine.
+                    if (!options.TiaMajorVersion.HasValue && Engineering.DetectAllTiaMajorVersions().Contains(EngineRouter.CompiledTiaMajorVersion))
+                    {
+                        int higherDetected = tiaMajorVersion;
+                        tiaMajorVersion = EngineRouter.CompiledTiaMajorVersion;
+                        Engineering.TiaMajorVersion = tiaMajorVersion;
+                        LogDiag($"Multiple TIA versions detected (highest: V{higherDetected}), no V{higherDetected} engine built; using installed V{tiaMajorVersion} matching this exe.");
+                    }
+                    else
+                    {
+                        LogDiag($"WARN: TIA V{tiaMajorVersion} requested but this exe is built for V{EngineRouter.CompiledTiaMajorVersion} " +
+                                $"and no V{tiaMajorVersion} sibling exe was found next to it — Siemens assembly load will likely fail. " +
+                                $"Build the V{tiaMajorVersion} engine with scripts\\Build-Server.ps1 -TiaVersion {tiaMajorVersion}, or pass --tia-major-version {EngineRouter.CompiledTiaMajorVersion} to force.");
+                    }
                 }
 
                 // Register only the assembly resolver here without initializing Openness or opening a TIA project.

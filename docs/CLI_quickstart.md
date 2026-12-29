@@ -5,17 +5,21 @@ No MCP client or programming required: **any AI writes a spec, and you run one c
 
 ## Make the `tia` Command Available (one-time)
 
-Ready-to-use wrappers sit in the repository/bundle root:
+A single universal wrapper sits in the repository root:
 
-- **`tia.cmd`** (V21) / **`tia-v20.cmd`** (V20) — pick the one matching your installed TIA major version.
+- **`tia.cmd`** (TIA Portal **V19 / V20 / V21**) — resolves version automatically in this order:
+  1. Explicit `--tia-major-version 19|20|21` flag (never falls back to another version if missing)
+  2. `TIA_MAJOR_VERSION` environment variable
+  3. Project file extension (`.ap19` / `.ap20` / `.ap21`) passed as an argument
+  4. Highest built engine present locally (`V21` -> `V20` -> `V19`)
 
-Two ways to use them:
+Two ways to use it:
 
-1. **Call directly**: from the root folder, run `tia gen spec.yaml` (or `tia-v20 gen spec.yaml` on V20).
+1. **Call directly**: from the root folder, run `tia gen spec.yaml`.
 2. **Add the root folder to `PATH`** (recommended) so you can run `tia gen ...` from any directory.
 
-> Below we write `tia`; substitute `tia-v20` for V20. Both `.cmd` wrappers simply forward arguments to the engine executable
-> (zip layout `...\bin\Release\net48\`, `...\bin-v20\...`; git clone layout `runtime\v21\` — resolved automatically) and pass the exit code through.
+> `tia.cmd` simply forwards arguments to the matching engine executable
+> (`runtime\v21\`, `runtime\v20\`, `runtime\v19\`, or source build `bin*\Release\net48\`) and passes the exit code through.
 > You can also invoke the executable directly by full path with the same effect.
 
 ---
@@ -82,7 +86,7 @@ Tips:
 
 - **Why is it slow?** Cold-starting headless TIA on the first connection takes ~10–28s; after `tia prewarm`, connects take ~1s. `CreateProject`/`AddDevice`/`Save` duration is inherent to Openness.
 - **Garbled non-ASCII characters?** Output is forced to UTF-8; save `.scl` files as UTF-8 with BOM.
-- **V20 or V21?** Use the exe matching your TIA major version (zip: `bin\Release` = V21, `bin-v20\Release` = V20; git clone only includes V21 under `runtime\v21`). Override with `--tia-major-version 20|21` or `--tia-portal-location <install-root>`.
+- **Multiple TIA versions (V19 / V20 / V21)?** Run `scripts\Build-Server.ps1` with no flags to build each installed version into its own `runtime\v<ver>\` folder. Universal `tia.cmd` picks the right engine from `--tia-major-version 19|20|21`, `TIA_MAJOR_VERSION`, or the `.ap19`/`.ap20`/`.ap21` file extension — and never silently falls back to the wrong version.
 - **Want to see the GUI?** Add `--with-ui` to launch full TIA Portal UI (slower).
 - **Can project paths be relative?** Yes — `tia describe/compile/export/import` and `tia patch` resolve project paths relative to your current working directory (fixed in v2.0; previously resolved against the exe directory and failed with `Projects.Open failed`).
 - **How do I stop `tia prewarm`?** Press `Ctrl+C` in its console window for a graceful shutdown. If launched via background/double-click, `tia prewarm --stop` only closes the headless TIA instance; terminate the prewarm host process (`TiaMcpServer.exe`) manually in Task Manager.

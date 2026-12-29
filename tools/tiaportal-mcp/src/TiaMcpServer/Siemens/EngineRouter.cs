@@ -38,7 +38,8 @@ namespace TiaMcpServer.Siemens
         {
             try
             {
-                string own = Process.GetCurrentProcess().MainModule.FileName;
+                string? own = Process.GetCurrentProcess().MainModule?.FileName;
+                if (string.IsNullOrEmpty(own)) return null;
                 string exeName = Path.GetFileName(own);
                 string dir = Path.GetDirectoryName(own) ?? "";
                 var candidates = new List<string>();
@@ -99,6 +100,7 @@ namespace TiaMcpServer.Siemens
             psi.EnvironmentVariables[RedirectGuardVar] = "1";
             using (var p = Process.Start(psi))
             {
+                if (p == null) return false;
                 p.WaitForExit();
                 exitCode = p.ExitCode;
             }

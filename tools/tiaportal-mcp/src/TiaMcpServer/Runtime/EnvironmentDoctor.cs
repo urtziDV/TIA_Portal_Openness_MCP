@@ -40,30 +40,48 @@ namespace TiaMcpServer.Runtime
         /// <summary>The supported TIA majors. Messages must not promise more than the product delivers.</summary>
         private const string SupportedVersions = "V19 / V20 / V21";
 
-        public static List<Check> Run(int compiledTiaMajorVersion, int? detectedTiaMajorVersion)
+        public static List<Check> Run(int compiledTiaMajorVersion, int? detectedTiaMajorVersion, IReadOnlyList<int>? allInstalledVersions = null)
         {
             var checks = new List<Check>
             {
-                TiaInstall(detectedTiaMajorVersion),
+                TiaInstall(detectedTiaMajorVersion, allInstalledVersions),
                 OpennessAssemblies(),
-                EngineVersionMatch(compiledTiaMajorVersion, detectedTiaMajorVersion),
+                EngineVersionMatch(compiledTiaMajorVersion, detectedTiaMajorVersion, allInstalledVersions),
                 DotNetFramework48(),
                 FilesNotBlocked(),
             };
             return checks;
         }
 
-        private static Check TiaInstall(int? detected)
+        private static Check TiaInstall(int? detected, IReadOnlyList<int>? allInstalledVersions)
         {
             bool ok = detected != null;
+            string detailEn, detailEs;
+            if (!ok)
+            {
+                detailEn = "no TIA Portal detected (registry / TiaPortalLocation / default folder)";
+                detailEs = "no se detectó TIA Portal (registro / TiaPortalLocation / ruta predeterminada)";
+            }
+            else if (allInstalledVersions != null && allInstalledVersions.Count > 1)
+            {
+                string list = string.Join(", ", allInstalledVersions.Select(v => "V" + v));
+                detailEn = $"detected {list} (active target: V{Siemens.Engineering.TiaMajorVersion})";
+                detailEs = $"detectado {list} (objetivo activo: V{Siemens.Engineering.TiaMajorVersion})";
+            }
+            else
+            {
+                detailEn = $"detected V{detected}";
+                detailEs = $"detectado V{detected}";
+            }
+
             return new Check
             {
                 Id = "tia-install",
                 Ok = ok,
                 NameEn = "TIA Portal installation",
                 NameEs = "Instalación de TIA Portal",
-                DetailEn = ok ? $"detected V{detected}" : "no TIA Portal detected (registry / TiaPortalLocation / default folder)",
-                DetailEs = ok ? $"detectado V{detected}" : "no se detectó TIA Portal (registro / TiaPortalLocation / ruta predeterminada)",
+                DetailEn = detailEn,
+                DetailEs = detailEs,
                 FixEn = ok ? null : $"Install TIA Portal {SupportedVersions} including the Openness option, or set the TiaPortalLocation environment variable to the install folder (e.g. C:\\Program Files\\Siemens\\Automation\\Portal V21).",
                 FixEs = ok ? null : $"Instala TIA Portal {SupportedVersions} incluyendo el componente Openness, o define la variable de entorno TiaPortalLocation apuntando a la carpeta de instalación (p. ej. C:\\Program Files\\Siemens\\Automation\\Portal V21).",
             };
@@ -85,20 +103,23 @@ namespace TiaMcpServer.Runtime
             };
         }
 
-        private static Check EngineVersionMatch(int compiled, int? detected)
+        private static Check EngineVersionMatch(int compiled, int? detected, IReadOnlyList<int>? allInstalledVersions)
         {
-            bool ok = detected == null || detected.Value == compiled
-                      || Siemens.EngineRouter.FindSiblingExe(detected.Value) != null;
+            int active = Siemens.Engineering.TiaMajorVersion > 0 ? Siemens.Engineering.TiaMajorVersion : compiled;
+            bool compiledInstalled = allInstalledVersions != null && allInstalledVersions.Contains(compiled);
+            bool ok = (active == compiled && (compiledInstalled || detected == null || detected.Value == compiled))
+                      || Siemens.EngineRouter.FindSiblingExe(active) != null
+                      || (detected != null && Siemens.EngineRouter.FindSiblingExe(detected.Value) != null);
             return new Check
             {
                 Id = "engine-version",
                 Ok = ok,
                 NameEn = "Engine exe / TIA version",
                 NameEs = "Versión del motor / TIA Portal",
-                DetailEn = $"exe built for V{compiled}" + (detected != null ? $", machine has V{detected}" : ", machine version unknown"),
-                DetailEs = $"ejecutable compilado para V{compiled}" + (detected != null ? $", el equipo tiene V{detected}" : ", versión del equipo desconocida"),
-                FixEn = ok || detected == null ? null : $"Build the matching engine from source with: scripts\\Build-Server.ps1 -TiaVersion {detected}, or pass --tia-major-version {compiled}.",
-                FixEs = ok || detected == null ? null : $"Compila el motor correspondiente desde el código fuente con: scripts\\Build-Server.ps1 -TiaVersion {detected}, o pasa --tia-major-version {compiled}.",
+                DetailEn = $"exe built for V{compiled}" + (detected != null ? $", target V{active} (highest installed: V{detected})" : ", machine version unknown"),
+                DetailEs = $"ejecutable compilado para V{compiled}" + (detected != null ? $", objetivo V{active} (máxima instalada: V{detected})" : ", versión del equipo desconocida"),
+                FixEn = ok || detected == null ? null : $"Build the matching engine from source with: scripts\\Build-Server.ps1 -TiaVersion {active}, or pass --tia-major-version {compiled}.",
+                FixEs = ok || detected == null ? null : $"Compila el motor correspondiente desde el código fuente con: scripts\\Build-Server.ps1 -TiaVersion {active}, o pasa --tia-major-version {compiled}.",
             };
         }
 

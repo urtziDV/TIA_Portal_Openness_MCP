@@ -62,14 +62,24 @@ namespace TiaMcpServer.Siemens
         /// <summary>
         /// Detects the highest installed TIA Portal major version without requiring a CLI flag.
         /// Detection order:
-        ///   1. TiaPortalLocation env var — extract version from path (e.g. "Portal V21" → 21)
-        ///   2. Registry: HKLM\SOFTWARE\Siemens\Automation\_InstalledSW\TIAP*\TIA_Opns
+        ///   1. TiaPortalLocation override / env var — extract version from path (e.g. "Portal V21" → 21)
+        ///   2. Registry: HKLM\SOFTWARE\Siemens\Automation\_InstalledSW\TIAP*\TIA_Opns & Openness\*\PublicAPI
         ///   3. Filesystem: C:\Program Files\Siemens\Automation\Portal V*
         /// Returns the highest found version, or null if nothing detected.
         /// </summary>
         public static int? DetectTiaMajorVersion()
         {
-            var candidates = new List<int>();
+            var all = DetectAllTiaMajorVersions();
+            return all.Count > 0 ? all[0] : (int?)null;
+        }
+
+        /// <summary>
+        /// Detects all installed TIA Portal major versions sorted descending (e.g. [21, 20, 19]).
+        /// Safe for multi-version workstations where multiple portals are installed side-by-side.
+        /// </summary>
+        public static List<int> DetectAllTiaMajorVersions()
+        {
+            var candidates = new HashSet<int>();
 
             // 0. Explicit override (CLI --tia-portal-location)
             if (!string.IsNullOrWhiteSpace(TiaPortalLocationOverride))
@@ -97,7 +107,7 @@ namespace TiaMcpServer.Siemens
                 {
                     foreach (var subName in installedSw.GetSubKeyNames())
                     {
-                        // Key names follow pattern TIAP21, TIAP20, etc.
+                        // Key names follow pattern TIAP21, TIAP20, TIAP19, etc.
                         var numMatch = System.Text.RegularExpressions.Regex.Match(subName, @"TIAP(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                         if (!numMatch.Success || !int.TryParse(numMatch.Groups[1].Value, out int regVer)) continue;
 
@@ -146,7 +156,7 @@ namespace TiaMcpServer.Siemens
             }
             catch { }
 
-            return candidates.Count > 0 ? candidates.Max() : (int?)null;
+            return candidates.OrderByDescending(v => v).ToList();
         }
 
         /// <summary>

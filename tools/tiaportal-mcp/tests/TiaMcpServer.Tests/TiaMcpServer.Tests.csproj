@@ -79,6 +79,8 @@
          connection failure only reported the newly launched instance error.
          issue #50: Unified connection InitialAddress rewrite and peer IP selection. -->
     <Compile Include="..\..\src\TiaMcpServer\Cli\CliVerbArgs.cs" Link="CliVerbArgs.cs" />
+    <Compile Include="..\..\src\TiaMcpServer\Cli\McpConfigInstaller.cs" Link="McpConfigInstaller.cs" />
+    <Compile Include="..\..\src\TiaMcpServer\Siemens\EngineRouter.cs" Link="EngineRouter.cs" />
     <Compile Include="..\..\src\TiaMcpServer\Siemens\ConnectFailureText.cs" Link="ConnectFailureText.cs" />
     <Compile Include="..\..\src\TiaMcpServer\Siemens\HmiConnectionSpec.cs" Link="HmiConnectionSpec.cs" />
     <!-- Everyday edit tools pure logic: parameter validation, address normalization, group paths,

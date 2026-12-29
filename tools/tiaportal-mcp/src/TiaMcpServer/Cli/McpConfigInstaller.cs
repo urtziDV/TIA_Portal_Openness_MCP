@@ -19,6 +19,28 @@ namespace TiaMcpServer.Cli
     {
         public const string ServerKey = "tia-portal";
 
+        public static string VersionedServerKey(int tiaMajorVersion) => $"{ServerKey}-v{tiaMajorVersion}";
+
+        /// <summary>
+        /// Validates and normalizes an MCP server key used in JSON and TOML host configs.
+        /// Defaults null/whitespace to <see cref="ServerKey"/> ("tia-portal").
+        /// </summary>
+        public static string NormalizeServerKey(string? serverKey)
+        {
+            if (string.IsNullOrWhiteSpace(serverKey)) return ServerKey;
+            string trimmed = serverKey!.Trim();
+            foreach (char c in trimmed)
+            {
+                bool ok = (c >= 'A' && c <= 'Z')
+                       || (c >= 'a' && c <= 'z')
+                       || (c >= '0' && c <= '9')
+                       || c == '_' || c == '-';
+                if (!ok)
+                    throw new ArgumentException($"Invalid MCP server key '{serverKey}': only letters, digits, '-' and '_' are allowed.");
+            }
+            return trimmed;
+        }
+
         // Keep Unicode path segments (e.g. Spanish accents) human-readable instead of \uXXXX escapes.
         private static readonly JsonSerializerOptions JsonOpts = new JsonSerializerOptions
         {
@@ -71,7 +93,7 @@ namespace TiaMcpServer.Cli
         /// <summary>Full path of the currently running engine exe.</summary>
         public static string OwnExePath()
         {
-            try { return System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName; }
+            try { return System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? System.Reflection.Assembly.GetExecutingAssembly().Location; }
             catch { return System.Reflection.Assembly.GetExecutingAssembly().Location; }
         }
 
@@ -128,21 +150,24 @@ namespace TiaMcpServer.Cli
             bool allowWrite = false,
             bool allowPlcDownload = false,
             string? lang = null,
-            string? auditLogPath = null)
+            string? auditLogPath = null,
+            string? serverKey = null)
         {
+            string key = NormalizeServerKey(serverKey);
             if (style == HostStyle.CodexToml)
-                return CodexTomlSection(exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath);
+                return CodexTomlSection(exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath, key);
             string rootKey = style == HostStyle.VsCode ? "servers" : "mcpServers";
             var root = new JsonObject
             {
-                [rootKey] = new JsonObject { [ServerKey] = BuildServerEntry(exePath, tiaMajorVersion, style, full, allowWrite, allowPlcDownload, lang, auditLogPath) }
+                [rootKey] = new JsonObject { [key] = BuildServerEntry(exePath, tiaMajorVersion, style, full, allowWrite, allowPlcDownload, lang, auditLogPath) }
             };
             return root.ToJsonString(JsonOpts);
         }
 
         /// <summary>
-        /// Upserts the tia-portal server into one host config. Returns a human-readable status line.
-        /// Throws on hard I/O / parse failure so the caller can report it.
+        /// Upserts one server entry (default: tia-portal) into one host config without touching
+        /// other entries (including side-by-side tia-portal-v19 / tia-portal-v20 entries).
+        /// Returns a human-readable status line. Throws on hard I/O / parse failure.
         /// </summary>
         public static string Apply(
             string configPath,
@@ -153,11 +178,14 @@ namespace TiaMcpServer.Cli
             bool allowWrite = false,
             bool allowPlcDownload = false,
             string? lang = null,
-            string? auditLogPath = null)
+            string? auditLogPath = null,
+            string? serverKey = null)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(configPath));
+            string key = NormalizeServerKey(serverKey);
+            var dir = Path.GetDirectoryName(configPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             if (style == HostStyle.CodexToml)
-                return ApplyCodexToml(configPath, exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath);
+                return ApplyCodexToml(configPath, exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath, key);
 
             JsonObject root;
             if (File.Exists(configPath))
@@ -180,51 +208,78 @@ namespace TiaMcpServer.Cli
                 root[rootKey] = servers;
             }
 
-            bool existed = servers.ContainsKey(ServerKey);
-            servers[ServerKey] = BuildServerEntry(exePath, tiaMajorVersion, style, full, allowWrite, allowPlcDownload, lang, auditLogPath);
+            bool existed = servers.ContainsKey(key);
+            servers[key] = BuildServerEntry(exePath, tiaMajorVersion, style, full, allowWrite, allowPlcDownload, lang, auditLogPath);
 
             AtomicWriteAllText(configPath, root.ToJsonString(JsonOpts));
-            return (existed ? "updated" : "wrote") + " " + ServerKey + " -> " + configPath;
+            return (existed ? "updated" : "wrote") + " " + key + " -> " + configPath;
         }
 
+        private static bool IsManagedKey(string name) =>
+            string.Equals(name, ServerKey, StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith(ServerKey + "-", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>
-        /// The engine path a host is currently configured to launch, or null when the host has no
-        /// tia-portal entry. Used by `doctor`: "registered" is not the same as "working" — a config
-        /// carried over from another machine (or from a moved bundle) still contains the entry while
-        /// pointing at an exe that no longer exists, and the host then just fails to start it.
+        /// Returns all managed entries ("tia-portal" and "tia-portal-*", e.g. side-by-side
+        /// "tia-portal-v19" / "tia-portal-v20") configured in the host along with their command path.
         /// </summary>
-        public static string? RegisteredCommand(Host host)
+        public static Dictionary<string, string> RegisteredCommands(Host host)
         {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                if (!File.Exists(host.ConfigPath)) return null;
+                if (!File.Exists(host.ConfigPath)) return result;
                 string text = File.ReadAllText(host.ConfigPath);
 
                 if (host.Style == HostStyle.CodexToml)
                 {
-                    bool inSection = false;
+                    string? currentKey = null;
                     foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
                     {
                         var trimmed = line.TrimStart();
                         if (trimmed.StartsWith("[", StringComparison.Ordinal))
                         {
-                            inSection = trimmed.StartsWith("[mcp_servers." + ServerKey + "]", StringComparison.Ordinal);
+                            currentKey = null;
+                            var sec = System.Text.RegularExpressions.Regex.Match(trimmed, @"^\[mcp_servers\.([A-Za-z0-9_-]+)\]\s*$");
+                            if (sec.Success && IsManagedKey(sec.Groups[1].Value))
+                                currentKey = sec.Groups[1].Value;
                             continue;
                         }
-                        if (!inSection) continue;
+                        if (currentKey == null) continue;
                         var m = System.Text.RegularExpressions.Regex.Match(trimmed, @"^command\s*=\s*(['""])(.*)\1\s*$");
-                        if (m.Success) return m.Groups[2].Value;
+                        if (m.Success) result[currentKey] = m.Groups[2].Value;
                     }
-                    return null;
+                    return result;
                 }
 
-                if (JsonNode.Parse(text) is not JsonObject root) return null;
+                if (JsonNode.Parse(text) is not JsonObject root) return result;
                 string rootKey = host.Style == HostStyle.VsCode ? "servers" : "mcpServers";
-                if (root[rootKey] is not JsonObject servers) return null;
-                if (servers[ServerKey] is not JsonObject entry) return null;
-                return entry["command"]?.GetValue<string>();
+                if (root[rootKey] is not JsonObject servers) return result;
+                foreach (var kv in servers)
+                {
+                    if (!IsManagedKey(kv.Key)) continue;
+                    if (kv.Value is JsonObject entry && entry["command"] != null)
+                    {
+                        var cmd = entry["command"]!.GetValue<string>();
+                        if (cmd != null) result[kv.Key] = cmd;
+                    }
+                }
             }
-            catch { return null; }
+            catch { }
+            return result;
+        }
+
+        /// <summary>
+        /// The engine path a host is currently configured to launch, or null when the host has no
+        /// tia-portal (or tia-portal-*) entry. Prefers "tia-portal" when multiple exist.
+        /// </summary>
+        public static string? RegisteredCommand(Host host)
+        {
+            var all = RegisteredCommands(host);
+            if (all.Count == 0) return null;
+            if (all.TryGetValue(ServerKey, out var direct)) return direct;
+            foreach (var kv in all) return kv.Value;
+            return null;
         }
 
         /// <summary>The TOML section Codex needs; standalone so `config --print` can show it too.</summary>
@@ -235,7 +290,8 @@ namespace TiaMcpServer.Cli
             bool allowWrite,
             bool allowPlcDownload,
             string? lang,
-            string? auditLogPath)
+            string? auditLogPath,
+            string key)
         {
             var args = new List<string> { "\"--tia-major-version\"", "\"" + tiaMajorVersion + "\"" };
             if (!string.IsNullOrWhiteSpace(lang))
@@ -251,7 +307,7 @@ namespace TiaMcpServer.Cli
                 args.Add(TomlString(auditLogPath!.Trim()));
             }
             var sb = new StringBuilder();
-            sb.AppendLine("[mcp_servers." + ServerKey + "]");
+            sb.AppendLine("[mcp_servers." + key + "]");
             sb.AppendLine("command = " + TomlString(exePath));
             sb.AppendLine("args = [" + string.Join(", ", args) + "]");
             // TIA needs far longer to come up than Codex's 10s default; without this Codex kills
@@ -260,15 +316,15 @@ namespace TiaMcpServer.Cli
             if (full)
             {
                 sb.AppendLine();
-                sb.AppendLine("[mcp_servers." + ServerKey + ".env]");
+                sb.AppendLine("[mcp_servers." + key + ".env]");
                 sb.AppendLine("TIA_MCP_PROFILE = \"full\"");
             }
             return sb.ToString();
         }
 
         /// <summary>
-        /// Codex config is TOML. Drop our own [mcp_servers.tia-portal] section line by line and
-        /// append a fresh one so everything the user wrote for other servers survives untouched.
+        /// Codex config is TOML. Drop only the targeted [mcp_servers.&lt;key&gt;] section line by line
+        /// and append a fresh one so other servers (and other TIA versions) survive untouched.
         /// </summary>
         private static string ApplyCodexToml(
             string configPath,
@@ -278,7 +334,8 @@ namespace TiaMcpServer.Cli
             bool allowWrite,
             bool allowPlcDownload,
             string? lang,
-            string? auditLogPath)
+            string? auditLogPath,
+            string key)
         {
             string text = "";
             bool existed = false;
@@ -292,8 +349,8 @@ namespace TiaMcpServer.Cli
                     var trimmed = line.TrimStart();
                     if (trimmed.StartsWith("[", StringComparison.Ordinal))
                     {
-                        inTia = trimmed.StartsWith("[mcp_servers." + ServerKey + "]", StringComparison.Ordinal)
-                             || trimmed.StartsWith("[mcp_servers." + ServerKey + ".", StringComparison.Ordinal);
+                        inTia = trimmed.StartsWith("[mcp_servers." + key + "]", StringComparison.Ordinal)
+                             || trimmed.StartsWith("[mcp_servers." + key + ".", StringComparison.Ordinal);
                         if (inTia) existed = true;
                     }
                     if (!inTia) kept.Add(line);
@@ -303,9 +360,9 @@ namespace TiaMcpServer.Cli
 
             var sb = new StringBuilder(text);
             if (sb.Length > 0) { sb.AppendLine(); sb.AppendLine(); }
-            sb.Append(CodexTomlSection(exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath));
+            sb.Append(CodexTomlSection(exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath, key));
             AtomicWriteAllText(configPath, sb.ToString());
-            return (existed ? "updated" : "wrote") + " " + ServerKey + " -> " + configPath;
+            return (existed ? "updated" : "wrote") + " " + key + " -> " + configPath;
         }
 
         /// <summary>Windows path as a TOML literal string (no backslash escaping inside '...').</summary>

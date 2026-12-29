@@ -7,17 +7,21 @@ No necesitas cliente MCP ni programación: **cualquier IA redacta una especifica
 
 ## Habilitar el comando `tia` (una sola vez)
 
-Los wrappers listos para usar se encuentran en la raíz del repositorio/paquete:
+Un único wrapper universal se encuentra en la raíz del repositorio:
 
-- **`tia.cmd`** (V21) / **`tia-v20.cmd`** (V20) — elige el que coincida con tu versión principal de TIA instalada.
+- **`tia.cmd`** (TIA Portal **V19 / V20 / V21**) — resuelve la versión automáticamente en este orden:
+  1. Flag explícito `--tia-major-version 19|20|21` (nunca cambia silenciosamente a otra versión si falta)
+  2. Variable de entorno `TIA_MAJOR_VERSION`
+  3. Extensión del proyecto (`.ap19` / `.ap20` / `.ap21`) pasada como argumento
+  4. Motor compilado más alto disponible en el equipo (`V21` -> `V20` -> `V19`)
 
-Dos formas de usarlos:
+Dos formas de usarlo:
 
-1. **Llamada directa**: desde la carpeta raíz, ejecuta `tia gen spec.yaml` (o `tia-v20 gen spec.yaml` en V20).
+1. **Llamada directa**: desde la carpeta raíz, ejecuta `tia gen spec.yaml`.
 2. **Añadir la carpeta raíz a `PATH`** (recomendado) para poder ejecutar `tia gen ...` desde cualquier directorio.
 
-> A continuación escribiremos `tia`; sustitúyelo por `tia-v20` para V20. Ambos wrappers `.cmd` simplemente reenvían los argumentos al ejecutable del motor
-> (estructura zip: `...\bin\Release\net48\`, `...\bin-v20\...`; estructura git clone: `runtime\v21\` — resuelta automáticamente) y propagan el código de salida.
+> `tia.cmd` simplemente reenvía los argumentos al ejecutable del motor correspondiente
+> (`runtime\v21\`, `runtime\v20\`, `runtime\v19\` o `bin*\Release\net48\`) y propaga el código de salida.
 > También puedes invocar el ejecutable directamente por su ruta completa con el mismo efecto.
 
 ---
@@ -84,7 +88,7 @@ Consejos:
 
 - **¿Por qué tarda?** El arranque en frío de TIA sin interfaz gráfica en la primera conexión tarda ~10–28 s; tras ejecutar `tia prewarm`, las conexiones bajan a ~1 s. La duración de `CreateProject`/`AddDevice`/`Save` es propia de Openness.
 - **¿Caracteres no ASCII corruptos?** La salida está forzada a UTF-8; guarda los archivos `.scl` en UTF-8 con BOM.
-- **¿V20 o V21?** Usa el exe que coincida con tu versión principal de TIA (zip: `bin\Release` = V21, `bin-v20\Release` = V20; git clone solo incluye V21 en `runtime\v21`). Puedes forzarla con `--tia-major-version 20|21` o `--tia-portal-location <install-root>`.
+- **¿Varias versiones de TIA (V19 / V20 / V21)?** Ejecuta `scripts\Build-Server.ps1` sin parámetros para compilar cada versión instalada en su propia carpeta `runtime\v<ver>\`. El lanzador universal `tia.cmd` elige el motor correcto según `--tia-major-version 19|20|21`, `TIA_MAJOR_VERSION` o la extensión `.ap19`/`.ap20`/`.ap21`, sin mezclar versiones silenciosamente.
 - **¿Quieres ver la interfaz gráfica (GUI)?** Añade `--with-ui` para iniciar la UI completa de TIA Portal (más lento).
 - **¿Se admiten rutas relativas de proyecto?** Sí: `tia describe/compile/export/import` y `tia patch` resuelven las rutas relativas respecto a tu directorio de trabajo actual (corregido en v2.0; antes se resolvían respecto al directorio del exe y fallaban con `Projects.Open failed`).
 - **¿Cómo detengo `tia prewarm`?** Pulsa `Ctrl+C` en su ventana de consola para un cierre ordenado. Si se inició en segundo plano o con doble clic, `tia prewarm --stop` solo cierra la instancia sin UI de TIA; termina manualmente el proceso anfitrión (`TiaMcpServer.exe`) en el Administrador de tareas.

@@ -1,4 +1,4 @@
-# Guía de Instalación y Uso (v2.8.0)
+# Guía de Instalación y Uso (v2.8.1)
 
 [English](../installation-and-usage.md) · **Español**
 
@@ -37,10 +37,12 @@ Ejecuta `scripts\Build-Server.ps1` indicando tu versión principal de TIA Portal
 # TIA Portal V21 (por defecto, MIT puro):
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21 -Lang es
 
-# TIA Portal V20 (MIT puro):
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 20 -Lang es
+# Autodetectar todas las versiones instaladas (V19/V20/V21) y compilar cada una en runtime\v<ver>\:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -Lang es
 
-# TIA Portal V19 (MIT puro):
+# O compilar una versión concreta:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21 -Lang es
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 20 -Lang es
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 19 -Lang es
 ```
 
@@ -78,16 +80,17 @@ Consulta [../../third-party/NOTICE.md](../../third-party/NOTICE.md) y [safety-an
 
 ## 4. Verificar entorno y grupo `Siemens TIA Openness`
 
-Usa el lanzador correspondiente a tu versión (`tia.cmd` para V21, `tia-v20.cmd` para V20, `tia-v19.cmd` para V19):
+Usa el lanzador universal **`tia.cmd`** — elige automáticamente el motor compilado según `--tia-major-version 19|20|21`, la variable `TIA_MAJOR_VERSION`, la extensión `.ap19`/`.ap20`/`.ap21` del proyecto o la versión compilada más alta (`V21` -> `V20` -> `V19`):
 
 ```powershell
-# Diagnóstico de solo lectura:
+# Diagnóstico de solo lectura (autodetección):
 .\tia.cmd doctor --lang es
-.\tia-v20.cmd doctor --lang es
-.\tia-v19.cmd doctor --lang es
+
+# Elegir versión concreta si tienes varias instaladas:
+.\tia.cmd doctor --tia-major-version 19 --lang es
 
 # Añadir automáticamente tu usuario al grupo 'Siemens TIA Openness' (solicita UAC):
-.\tia-v19.cmd doctor --fix --lang es
+.\tia.cmd doctor --fix --lang es
 ```
 
 > **Importante:** Tras añadir tu usuario a `Siemens TIA Openness`, **cierra sesión en Windows y vuelve a iniciarla** (o reinicia). Los cambios de grupo no se aplican en la sesión abierta.
@@ -98,9 +101,12 @@ Usa el lanzador correspondiente a tu versión (`tia.cmd` para V21, `tia-v20.cmd`
 
 Clientes configurados automáticamente: **Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf y Cline**.
 
-Ejecuta `setup-mcp.bat` (V20: `setup-mcp-v20.bat`, V19: `setup-mcp-v19.bat`), o usa la CLI:
+Ejecuta el lanzador universal **`setup-mcp.bat`** (si hay varias versiones compiladas te pregunta si quieres registrar todas sin conflicto o solo una), o usa la CLI:
 
 ```powershell
+# Multi-versión sin conflicto (crea tia-portal-v19, tia-portal-v20, ...):
+.\setup-mcp.bat --all --lang es
+
 # Modo seguro de solo lectura (POR DEFECTO — recomendado para inspeccionar proyectos):
 .\tia.cmd config --lang es
 

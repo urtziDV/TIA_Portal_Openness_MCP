@@ -1,6 +1,6 @@
 ﻿<div align="center">
 
-<img src="docs/assets/hero-banner.jpg" alt="TIA Portal Openness MCP v2.8.0" width="100%" />
+<img src="docs/assets/hero-banner.jpg" alt="TIA Portal Openness MCP v2.8.1" width="100%" />
 
 # TIA Portal Openness MCP Server
 
@@ -9,7 +9,7 @@
 **English** · [Español](README.es.md)
 
 <p>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-v2.8.0-009999?style=for-the-badge" alt="Version v2.8.0" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-v2.8.1-009999?style=for-the-badge" alt="Version v2.8.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT_(LGPL--3.0_opt--in)-10B981?style=for-the-badge" alt="License MIT" /></a>
   <img src="https://img.shields.io/badge/TIA_Portal-V19_%7C_V20_%7C_V21-0F766E?style=for-the-badge" alt="TIA Portal V19, V20 and V21" />
   <img src="https://img.shields.io/badge/Languages-English_%7C_Español-3B82F6?style=for-the-badge" alt="English and Spanish" />
@@ -69,7 +69,7 @@ Control **Siemens TIA Portal V19, V20, or V21** from **Cursor, VS Code, Claude D
 </table>
 
 <p align="center">
-  <img src="docs/assets/architecture.svg" alt="TIA Portal Openness MCP v2.8.0 Architecture" width="100%" />
+  <img src="docs/assets/architecture.svg" alt="TIA Portal Openness MCP v2.8.1 Architecture" width="100%" />
 </p>
 
 ---
@@ -105,7 +105,7 @@ Control **Siemens TIA Portal V19, V20, or V21** from **Cursor, VS Code, Claude D
 | **SCL / S7DCL / S7Res / SimaticML XML** | 23 | PLC block examples, LAD cookbook, XML/SD templates |
 | **Python 3** | 7 | CI hygiene gates (`Check-NoChinese.py`, `Check-DeadToolReferences.py`), VCI watcher |
 | **PowerShell (5.1 / 7+)** | 6 | Reproducible build (`Build-Server.ps1`), bundle validator, task registration |
-| **Batch / CMD** | 6 | Bilingual launchers (`tia.cmd`, `setup-mcp.bat`, `prewarm.bat`, `generate-project.bat`) |
+| **Batch / CMD** | 4 | Universal bilingual launchers (`tia.cmd`, `setup-mcp.bat`, `prewarm.bat`, `generate-project.bat`) |
 
 ---
 
@@ -119,15 +119,16 @@ Control **Siemens TIA Portal V19, V20, or V21** from **Cursor, VS Code, Claude D
 ### 1. Build from source (required)
 
 ```powershell
-# Pure MIT build for TIA Portal V21 (default):
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21
+# Auto-detect every installed TIA Portal (V19/V20/V21) and build each into runtime\v<ver>\ (pure MIT):
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1
 
-# Pure MIT build for TIA Portal V20 or V19:
+# Or build a single specific version:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 20
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 19
 
 # Optional: include LGPL-3.0 S7CommPlusDriver (requires user-supplied OpenSSL 3.x x64 DLLs):
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -TiaVersion 21 -IncludeS7CommPlus
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Server.ps1 -IncludeS7CommPlus
 ```
 
 Details & SHA-256 verification: [docs/build-from-source.md](docs/build-from-source.md).
@@ -142,7 +143,7 @@ Details & SHA-256 verification: [docs/build-from-source.md](docs/build-from-sour
 
 ### 3. Register in your AI client
 
-Run `setup-mcp.bat` (V20: `setup-mcp-v20.bat`), or use the CLI:
+Run the universal `setup-mcp.bat` (auto-detects V19/V20/V21; on multi-version PCs use `--all` for conflict-free `tia-portal-v19` / `tia-portal-v20` / `tia-portal-v21` entries), or use the CLI:
 
 ```powershell
 # Safe read-only mode (default):

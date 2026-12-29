@@ -12,7 +12,7 @@ labels: bug
 - Server version (Release zip name, e.g. v2.7.8, or as reported by `doctor`):
 
 **`doctor` output**
-Run `tia.cmd doctor` (or `tia-v20.cmd doctor`) and paste the result — it settles most environment problems.
+Run `tia.cmd doctor` (or `tia.cmd doctor --tia-major-version 19|20|21` on multi-version machines) and paste the result — it settles most environment problems.
 
 **What happened**
 A clear description of the bug, including the tool name and the full error text

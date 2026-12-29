@@ -25,7 +25,7 @@ Desde la versión **v2.0**, el **mismo ejecutable admite dos modos** que compart
 
 ### Opción A: Usar como servidor MCP (en tu IDE)
 
-Apunta `command` en la configuración de tu cliente MCP al ejecutable (**zip de release: `tools\...\bin\Release` para V21, `bin-v20\Release` para V20; git clone: `runtime\v21`**). Haz doble clic en **`setup-mcp.bat`** (o **`setup-mcp-v20.bat`**) en la raíz del repositorio para escribir las configuraciones automáticamente:
+Haz doble clic en el **`setup-mcp.bat`** universal en la raíz del repositorio para detectar los motores compilados (V19/V20/V21) y escribir las configuraciones automáticamente. Si tienes varias versiones compiladas en el mismo equipo, ejecuta **`setup-mcp.bat --all`** (o elige `[A]` en el menú) para registrarlas sin conflicto (`tia-portal-v19`, `tia-portal-v20`, `tia-portal-v21`). Ejemplo manual:
 
 ```json
 {
@@ -49,7 +49,7 @@ Una vez configurado, describe lo que necesitas en el chat (por ejemplo: «Conéc
 
 ### Opción B: Usar como CLI (`tia`)
 
-1. **Habilitar el comando `tia`** (una sola vez): añade el directorio raíz que contiene `tia.cmd` (V21) / `tia-v20.cmd` (V20) a tu `PATH` (o invoca el ejecutable directamente por su ruta completa).
+1. **Habilitar el comando `tia`** (una sola vez): añade el directorio raíz que contiene el `tia.cmd` universal (V19 / V20 / V21) a tu `PATH` (o invoca el ejecutable directamente por su ruta completa).
 2. **Ejecutar comandos**:
    ```text
    tia gen   project.yaml              # Construye un proyecto completo desde una especificación
@@ -111,7 +111,7 @@ save: true
 ## 5. Preguntas Frecuentes (FAQ)
 
 - **¿Por qué tarda?** El arranque en frío de TIA sin UI en la primera conexión tarda ~10–28 s; ejecuta `tia prewarm` (o `scripts\prewarm.bat`) para reducir las siguientes conexiones a ~1 s. Las duraciones de `CreateProject / AddDevice / Save` son propias de Openness.
-- **¿V20 o V21?** Usa el exe que coincida con tu versión principal de TIA (zip: `bin\Release` = V21, `bin-v20\Release` = V20; git clone incluye `runtime\v21` = solo V21). Si no coincide, el exe intenta reenviar al ejecutable hermano.
+- **¿Varias versiones de TIA (V19 / V20 / V21)?** `scripts\Build-Server.ps1` autodetecta y compila cada versión instalada en su propia carpeta `runtime\v<ver>\`. `tia.cmd` elige el motor correcto mediante `--tia-major-version 19|20|21`, `TIA_MAJOR_VERSION` o la extensión `.ap19`/`.ap20`/`.ap21`; `setup-mcp.bat --all` registra todas las versiones a la vez como `tia-portal-vXX` sin conflicto.
 - **¿Quieres ver la interfaz gráfica (GUI)?** Añade `--with-ui` (en `args` de MCP o tras los comandos CLI) para iniciar la UI completa de TIA Portal (más lento).
 - **¿Caracteres no ASCII corruptos?** La salida está forzada a UTF-8; guarda los archivos `.scl` en UTF-8 con **BOM**.
 - **¿Rutas relativas de proyecto?** La CLI resuelve las rutas de proyecto relativas a tu directorio de trabajo actual.
