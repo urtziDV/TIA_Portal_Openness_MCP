@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420"
      width="100%" style="max-width:980px;height:auto;" role="img"
-     aria-label="TIA Portal Openness MCP v2.7.13 Architecture">
+     aria-label="TIA Portal Openness MCP v2.8.0 Architecture">
   <defs>
     <style><![CDATA[
       .title { font: 700 22px 'Inter','Segoe UI',system-ui,-apple-system,sans-serif; fill:#F8FAFC; }
@@ -35,11 +35,11 @@
     TIA Portal Openness MCP &#8212; Architecture
   </text>
   <text x="490" y="64" class="badge" text-anchor="middle">
-    v2.7.13  &#183;  SOURCE-BUILT (MIT)  &#183;  EN / ES BILINGUAL  &#183;  TWO-TIER SAFE-BY-DEFAULT
+    v2.8.0  &#183;  SOURCE-BUILT (MIT)  &#183;  EN / ES BILINGUAL  &#183;  TWO-TIER SAFE-BY-DEFAULT
   </text>
 
   <text x="490" y="99" class="sub" text-anchor="middle">
-    Control Siemens TIA Portal V20 / V21 from any MCP client or declarative CLI &#8212; guarded by default policies and audit logs.
+    Control Siemens TIA Portal V19 / V20 / V21 from any MCP client or declarative CLI &#8212; guarded by default policies and audit logs.
   </text>
 
   <!-- Pipeline Arrows -->
@@ -90,7 +90,7 @@
   <g transform="translate(746,120)">
     <rect width="214" height="152" rx="10" fill="#111C2D" stroke="#1E293B" stroke-width="1.2"/>
     <rect width="214" height="5" rx="2.5" fill="#F59E0B"/>
-    <text x="107" y="34" class="h2" text-anchor="middle">TIA Portal V20 / V21</text>
+    <text x="107" y="34" class="h2" text-anchor="middle">TIA Portal V19 / V20 / V21</text>
     <text x="107" y="64" class="body" text-anchor="middle">
       <tspan x="107" dy="0">Openness API (split / mono)</tspan>
       <tspan x="107" dy="1.7em">S7DCL &amp; SimaticML XML</tspan>

@@ -1,5 +1,27 @@
 ﻿# Change Log
 
+## [2.8.0] - 2026-12-29 - Bilingual EN/ES, TIA Portal V19 Support, Source-Only Builds, Two-Tier Safety & SBOM
+
+### Added
+- **Full bilingual English & Spanish support**: `--lang en|es`, `TIA_MCP_LANG`, OS UI culture detection, Spanish/English `FindTools` aliases (accent-insensitive), `es-ES` / `en-US` HMI text defaults, ES/EN/DE cross-reference diagnostic detection, localized `McpHints` and `ConnectFailureText`, and parallel Spanish documentation (`README.es.md`, `SECURITY.es.md`, `docs/es/`, `manual/es/`).
+- **Native TIA Portal V19 support**: `TiaMcpServer.V19.csproj`, `Siemens/V19Compat.cs`, `tia-v19.cmd`, `setup-mcp-v19.bat`, and `#if !TIA_V19` guards for V20+ S7DCL / VCI APIs. Verified live compilation and `doctor` against Portal V19.
+- **Two-tier safe-by-default operational policy + audit log**: safe read-only by default, Tier 1 (`--allow-write`) for offline project edits, Tier 2 (`--allow-plc-download`) for live PLC writes/downloads, hard lock (`--read-only`), and secret-redacted JSONL audit logging (`audit.jsonl`).
+- **Source-only supply chain & reproducible builds**: `scripts/Build-Server.ps1` with `SHA256SUMS.txt` generation and automatic NuGet source fallback, `scripts/Run-LocalChecks.ps1` (pure PowerShell local verifier), `scripts/Check-NoChinese.py`, `scripts/Generate-Sbom.py` (CycloneDX 1.5 with zero-LGPL gate), `.github/workflows/release-sbom.yml`, and `.github/workflows/self-hosted-tia-e2e.yml`.
+- **Installation & Usage Guides**: `docs/installation-and-usage.md` and `docs/es/installation-and-usage.md`.
+
+### Changed
+- **Optional LGPL-3.0 `S7CommPlusDriver`**: disabled by default (`IncludeS7CommPlus=false` = 100% MIT build); opt in explicitly with `-IncludeS7CommPlus` (`-p:IncludeS7CommPlus=true`).
+- **Modernized READMEs**: refreshed `README.md` and `README.es.md` with badges, tech stack, hero banner, screenshots, architecture SVG, and animated terminal GIF demos.
+- **Attack surface reduction**: removed 4 unused legacy dev-probe partial files (`Program.CliProbes/HmiTemplates/PlcHmiSyncXml/ReportBuilders.cs`) and trimmed `CliOptions.cs` to the 15 production options.
+
+### Removed
+- Removed all precompiled binaries from Git (`runtime/` and bundled OpenSSL DLLs).
+- Removed all Chinese text, Chinese filenames/paths, and commercial desktop-app promotional references.
+
+### Verification
+- `scripts/Run-LocalChecks.ps1`: **ALL 4 GATES PASSED** (0 CJK, 0 promo, 0 unexpected binaries, 0 dead tool references, `Validate-Bundle.ps1 -Strict` PASSED, offline suite **801 passed, 0 failed, 0 skipped**).
+- GitHub Actions `offline-checks` and `validate-bundle`: green.
+
 ## [2.7.13] - 2026-12-19 - Tool Search and Unified HMI Fixes
 
 - `FindTools` supports common English and Chinese keywords. Searching for "watch table" prioritizes inspection tools; searching for "export watch table" prioritizes export tools. The default profile lists 65 tools; the full catalog contains 239 tools.

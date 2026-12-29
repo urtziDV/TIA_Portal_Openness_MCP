@@ -11,9 +11,10 @@
 
 ## Connecting an AI Client (Cursor / Claude / VS Code — MCP Route)
 
-1. Root `README.md` setup steps — double-click `setup-mcp.bat` (or `setup-mcp-v20.bat`) to register clients automatically
-2. [`overview-and-usage.md`](overview-and-usage.md) — client config file locations, manual setup, and FAQ
-3. [`mcp-ide-and-tool-visibility.md`](mcp-ide-and-tool-visibility.md) — why an IDE may show fewer tools (client cache/limits or lite mode, not a stripped package)
+1. [`installation-and-usage.md`](installation-and-usage.md) — **full step-by-step installation, build, AI registration & usage guide (V19/V20/V21)**
+2. Root `README.md` setup steps — double-click `setup-mcp.bat` (`setup-mcp-v20.bat` / `setup-mcp-v19.bat`) to register clients automatically
+3. [`overview-and-usage.md`](overview-and-usage.md) — client config file locations, manual setup, and FAQ
+4. [`mcp-ide-and-tool-visibility.md`](mcp-ide-and-tool-visibility.md) — why an IDE may show fewer tools (client cache/limits or lite mode, not a stripped package)
 
 ## AI Agent Driving This MCP / Authoring Specs
 
