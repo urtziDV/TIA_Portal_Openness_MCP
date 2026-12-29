@@ -189,9 +189,8 @@ namespace TiaMcpServer.Runtime
             for (int i = 0; i < nodeIds.Count; i++)
             {
                 var item = new OpcUaReadItem { NodeId = nodeIds[i] };
-                if (i < results.Length && results[i] != null)
+                if (i < results.Length && results[i] is DataValue dv)
                 {
-                    var dv = results[i];
                     item.StatusCode = dv.StatusCode.ToString();
                     if (StatusCode.IsGood(dv.StatusCode)) item.Value = dv.Value;
                     else item.Error = "Bad status: " + dv.StatusCode;

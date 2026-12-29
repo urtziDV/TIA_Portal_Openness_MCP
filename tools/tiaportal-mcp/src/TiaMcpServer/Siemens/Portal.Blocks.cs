@@ -1333,9 +1333,6 @@ namespace TiaMcpServer.Siemens
                 throw new PortalException(PortalErrorCode.ImportFailed,
                     $"ImportFromDocuments returned state '{result?.State.ToString() ?? "null"}' for '{fileNameWithoutExtension}'. The document set was not imported.");
             }
-#else
-            throw new PortalException(PortalErrorCode.NotSupportedOnVersion, "ImportFromDocuments (.s7dcl) requires TIA Portal V20 or newer. Use ImportBlock (XML) on V19.");
-#endif
 
             // Restore the original block number if Override renumbered it (symbolic/optimized blocks
             // are addressed by name, so this is cosmetic-but-important for a stable, diffable project).
@@ -1363,6 +1360,9 @@ namespace TiaMcpServer.Siemens
                 }
             }
             return true;
+#else
+            throw new PortalException(PortalErrorCode.NotSupportedOnVersion, "ImportFromDocuments (.s7dcl) requires TIA Portal V20 or newer. Use ImportBlock (XML) on V19.");
+#endif
         }
 
         /// <summary>Depth-first search for a block by exact name across all nested block groups.</summary>

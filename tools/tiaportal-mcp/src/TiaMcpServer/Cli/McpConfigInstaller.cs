@@ -57,6 +57,8 @@ namespace TiaMcpServer.Cli
             VsCode,
             /// <summary>TOML [mcp_servers.*] sections (OpenAI Codex ~/.codex/config.toml).</summary>
             CodexToml,
+            /// <summary>Cordis YAML patch (- insert: @deepseek-ai/dsh-mcp-client) for DeepSeek Harness.</summary>
+            DeepSeekHarnessYaml,
         }
 
         public class Host
@@ -74,19 +76,23 @@ namespace TiaMcpServer.Cli
         {
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string? dshEnv = Environment.GetEnvironmentVariable("DSH_HOME");
+            string dshHome = !string.IsNullOrWhiteSpace(dshEnv) ? dshEnv! : Path.Combine(userProfile, ".dsh");
             return new List<Host>
             {
-                new Host("Claude Desktop", Path.Combine(appData, "Claude", "claude_desktop_config.json"), HostStyle.McpServers),
-                new Host("Claude Code",    Path.Combine(userProfile, ".claude.json"),                     HostStyle.McpServers),
-                new Host("Cursor",         Path.Combine(userProfile, ".cursor", "mcp.json"),              HostStyle.McpServers),
-                new Host("VS Code",        Path.Combine(appData, "Code", "User", "mcp.json"),             HostStyle.VsCode),
+                new Host("Claude Desktop",   Path.Combine(appData, "Claude", "claude_desktop_config.json"), HostStyle.McpServers),
+                new Host("Claude Code",      Path.Combine(userProfile, ".claude.json"),                     HostStyle.McpServers),
+                new Host("Cursor",           Path.Combine(userProfile, ".cursor", "mcp.json"),              HostStyle.McpServers),
+                new Host("VS Code",          Path.Combine(appData, "Code", "User", "mcp.json"),             HostStyle.VsCode),
                 // Additional supported AI hosts.
-                new Host("Codex",          Path.Combine(userProfile, ".codex", "config.toml"),            HostStyle.CodexToml),
-                new Host("Gemini CLI",     Path.Combine(userProfile, ".gemini", "settings.json"),         HostStyle.McpServers),
-                new Host("Windsurf",       Path.Combine(userProfile, ".codeium", "windsurf", "mcp_config.json"), HostStyle.McpServers),
-                new Host("Cline",          Path.Combine(appData, "Code", "User", "globalStorage",
-                                                        "saoudrizwan.claude-dev", "settings",
-                                                        "cline_mcp_settings.json"),                       HostStyle.McpServers),
+                new Host("Codex",            Path.Combine(userProfile, ".codex", "config.toml"),            HostStyle.CodexToml),
+                new Host("Gemini CLI",       Path.Combine(userProfile, ".gemini", "settings.json"),         HostStyle.McpServers),
+                new Host("Antigravity",      Path.Combine(userProfile, ".gemini", "config", "mcp_config.json"), HostStyle.McpServers),
+                new Host("DeepSeek Harness", Path.Combine(dshHome, "profiles", "web", "cordis.patch.yml"),  HostStyle.DeepSeekHarnessYaml),
+                new Host("Windsurf",         Path.Combine(userProfile, ".codeium", "windsurf", "mcp_config.json"), HostStyle.McpServers),
+                new Host("Cline",            Path.Combine(appData, "Code", "User", "globalStorage",
+                                                          "saoudrizwan.claude-dev", "settings",
+                                                          "cline_mcp_settings.json"),                       HostStyle.McpServers),
             };
         }
 
@@ -156,6 +162,8 @@ namespace TiaMcpServer.Cli
             string key = NormalizeServerKey(serverKey);
             if (style == HostStyle.CodexToml)
                 return CodexTomlSection(exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath, key);
+            if (style == HostStyle.DeepSeekHarnessYaml)
+                return DeepSeekHarnessYamlSection(exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath, key);
             string rootKey = style == HostStyle.VsCode ? "servers" : "mcpServers";
             var root = new JsonObject
             {
@@ -186,6 +194,8 @@ namespace TiaMcpServer.Cli
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             if (style == HostStyle.CodexToml)
                 return ApplyCodexToml(configPath, exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath, key);
+            if (style == HostStyle.DeepSeekHarnessYaml)
+                return ApplyDeepSeekHarnessYaml(configPath, exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath, key);
 
             JsonObject root;
             if (File.Exists(configPath))
@@ -248,6 +258,38 @@ namespace TiaMcpServer.Cli
                         if (currentKey == null) continue;
                         var m = System.Text.RegularExpressions.Regex.Match(trimmed, @"^command\s*=\s*(['""])(.*)\1\s*$");
                         if (m.Success) result[currentKey] = m.Groups[2].Value;
+                    }
+                    return result;
+                }
+
+                if (host.Style == HostStyle.DeepSeekHarnessYaml)
+                {
+                    string? currentKey = null;
+                    foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
+                    {
+                        var trimmed = line.Trim();
+                        var idMatch = System.Text.RegularExpressions.Regex.Match(trimmed, @"^-\s+id:\s*(['""]?)([A-Za-z0-9_-]+)\1\s*$");
+                        if (idMatch.Success)
+                        {
+                            string id = idMatch.Groups[2].Value;
+                            string candidate = id.StartsWith("mcp-", StringComparison.OrdinalIgnoreCase) ? id.Substring(4) : id;
+                            currentKey = IsManagedKey(candidate) ? candidate : null;
+                            continue;
+                        }
+                        var snMatch = System.Text.RegularExpressions.Regex.Match(trimmed, @"^serverName:\s*(['""]?)([A-Za-z0-9_-]+)\1\s*$");
+                        if (snMatch.Success)
+                        {
+                            string sn = snMatch.Groups[2].Value;
+                            currentKey = IsManagedKey(sn) ? sn : null;
+                            continue;
+                        }
+                        if (currentKey == null) continue;
+                        var cmdMatch = System.Text.RegularExpressions.Regex.Match(trimmed, @"^command:\s*(.+)$");
+                        if (cmdMatch.Success)
+                        {
+                            result[currentKey] = UnquoteYamlScalar(cmdMatch.Groups[1].Value.Trim());
+                            currentKey = null;
+                        }
                     }
                     return result;
                 }
@@ -370,6 +412,114 @@ namespace TiaMcpServer.Cli
         {
             if (s.IndexOf('\'') < 0 && s.IndexOf('\n') < 0 && s.IndexOf('\r') < 0) return "'" + s + "'";
             return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\"";
+        }
+
+        private static string YamlSingleQuote(string s) => "'" + s.Replace("'", "''") + "'";
+
+        private static string UnquoteYamlScalar(string raw)
+        {
+            if (raw.Length >= 2 && raw[0] == '\'' && raw[raw.Length - 1] == '\'')
+                return raw.Substring(1, raw.Length - 2).Replace("''", "'");
+            if (raw.Length >= 2 && raw[0] == '"' && raw[raw.Length - 1] == '"')
+                return raw.Substring(1, raw.Length - 2).Replace("\\\"", "\"").Replace("\\\\", "\\");
+            return raw;
+        }
+
+        private static string DeepSeekHarnessYamlSection(
+            string exePath,
+            int tiaMajorVersion,
+            bool full,
+            bool allowWrite,
+            bool allowPlcDownload,
+            string? lang,
+            string? auditLogPath,
+            string key)
+        {
+            var args = new List<string> { "--tia-major-version", tiaMajorVersion.ToString() };
+            if (!string.IsNullOrWhiteSpace(lang))
+            {
+                args.Add("--lang");
+                args.Add(lang!.Trim().ToLowerInvariant());
+            }
+            if (allowWrite) args.Add("--allow-write");
+            if (allowPlcDownload) args.Add("--allow-plc-download");
+            if (!string.IsNullOrWhiteSpace(auditLogPath))
+            {
+                args.Add("--audit-log");
+                args.Add(auditLogPath!.Trim());
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine("# BEGIN TIA-PORTAL-MCP: " + key);
+            sb.AppendLine("- insert:");
+            sb.AppendLine("    - id: mcp-" + key);
+            sb.AppendLine("      name: '@deepseek-ai/dsh-mcp-client'");
+            sb.AppendLine("      config:");
+            sb.AppendLine("        serverName: " + key);
+            sb.AppendLine("        transport: stdio");
+            sb.AppendLine("        command: " + YamlSingleQuote(exePath));
+            sb.AppendLine("        args:");
+            foreach (var arg in args)
+                sb.AppendLine("          - " + YamlSingleQuote(arg));
+            if (full)
+            {
+                sb.AppendLine("        env:");
+                sb.AppendLine("          TIA_MCP_PROFILE: 'full'");
+            }
+            sb.AppendLine("# END TIA-PORTAL-MCP: " + key);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// DeepSeek Harness (Cordis) uses cordis.patch.yml. Replace only the managed marker block
+        /// for <paramref name="key"/> so other plugins and other TIA versions remain untouched.
+        /// </summary>
+        private static string ApplyDeepSeekHarnessYaml(
+            string configPath,
+            string exePath,
+            int tiaMajorVersion,
+            bool full,
+            bool allowWrite,
+            bool allowPlcDownload,
+            string? lang,
+            string? auditLogPath,
+            string key)
+        {
+            string beginMarker = "# BEGIN TIA-PORTAL-MCP: " + key;
+            string endMarker = "# END TIA-PORTAL-MCP: " + key;
+            string text = "";
+            bool existed = false;
+
+            if (File.Exists(configPath))
+            {
+                File.Copy(configPath, configPath + ".bak", overwrite: true);
+                var kept = new List<string>();
+                bool inside = false;
+                foreach (var line in File.ReadAllText(configPath).Replace("\r\n", "\n").Split('\n'))
+                {
+                    var trimmed = line.Trim();
+                    if (string.Equals(trimmed, beginMarker, StringComparison.Ordinal))
+                    {
+                        inside = true;
+                        existed = true;
+                        continue;
+                    }
+                    if (inside)
+                    {
+                        if (string.Equals(trimmed, endMarker, StringComparison.Ordinal))
+                            inside = false;
+                        continue;
+                    }
+                    kept.Add(line);
+                }
+                text = string.Join(Environment.NewLine, kept).TrimEnd();
+            }
+
+            var sb = new StringBuilder(text);
+            if (sb.Length > 0) { sb.AppendLine(); sb.AppendLine(); }
+            sb.Append(DeepSeekHarnessYamlSection(exePath, tiaMajorVersion, full, allowWrite, allowPlcDownload, lang, auditLogPath, key));
+            AtomicWriteAllText(configPath, sb.ToString());
+            return (existed ? "updated" : "wrote") + " " + key + " -> " + configPath;
         }
 
         /// <summary>Temp file + replace: a crash mid-write must not truncate the user's config.</summary>

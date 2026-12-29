@@ -3,36 +3,17 @@ chcp 65001 >nul
 setlocal
 rem Universal MCP registration script (TIA Portal V19 / V20 / V21).
 rem Script universal de registro MCP (TIA Portal V19 / V20 / V21).
-rem Supports side-by-side multi-version setups without conflicts:
-rem   setup-mcp.bat                         Auto-detects built engines (prompts if 2+ versions exist)
+rem Supports side-by-side multi-version setups without conflicts and optional one-click auto-build:
+rem   setup-mcp.bat                         Auto-detects built engines (offers to build if missing; prompts if 2+ versions exist)
+rem   setup-mcp.bat --auto-build            Builds automatically from source without prompting when no engine is found
 rem   setup-mcp.bat --all                   Registers every built version side-by-side (tia-portal-v19, tia-portal-v20, ...)
 rem   setup-mcp.bat --tia-major-version 19  Registers only V19 (use --versioned-name to register as tia-portal-v19)
-rem   setup-mcp.bat --print                 Prints manual JSON/TOML snippets without writing files or pausing
+rem   setup-mcp.bat --print                 Prints manual JSON/TOML/YAML snippets without writing files or pausing
 rem Existing configs are merged and backed up as *.bak.
-
-set "EXE_21=%~dp0runtime\v21\TiaMcpServer.exe"
-if not exist "%EXE_21%" set "EXE_21=%~dp0tools\tiaportal-mcp\src\TiaMcpServer\bin\Release\net48\TiaMcpServer.exe"
-if not exist "%EXE_21%" set "EXE_21="
-
-set "EXE_20=%~dp0runtime\v20\TiaMcpServer.exe"
-if not exist "%EXE_20%" set "EXE_20=%~dp0tools\tiaportal-mcp\src\TiaMcpServer\bin-v20\Release\net48\TiaMcpServer.exe"
-if not exist "%EXE_20%" set "EXE_20="
-
-set "EXE_19=%~dp0runtime\v19\TiaMcpServer.exe"
-if not exist "%EXE_19%" set "EXE_19=%~dp0tools\tiaportal-mcp\src\TiaMcpServer\bin-v19\Release\net48\TiaMcpServer.exe"
-if not exist "%EXE_19%" set "EXE_19="
-
-set "BUILT_COUNT=0"
-set "ONLY_VER="
-set "ONLY_EXE="
-set "BUILT_LIST="
-
-if defined EXE_21 (set /a BUILT_COUNT+=1 & set "ONLY_VER=21" & set "ONLY_EXE=%EXE_21%" & set "BUILT_LIST=V21")
-if defined EXE_20 (set /a BUILT_COUNT+=1 & set "ONLY_VER=20" & set "ONLY_EXE=%EXE_20%" & if defined BUILT_LIST (set "BUILT_LIST=%BUILT_LIST%, V20") else (set "BUILT_LIST=V20"))
-if defined EXE_19 (set /a BUILT_COUNT+=1 & set "ONLY_VER=19" & set "ONLY_EXE=%EXE_19%" & if defined BUILT_LIST (set "BUILT_LIST=%BUILT_LIST%, V19") else (set "BUILT_LIST=V19"))
 
 set "REQ_VER="
 set "FLAG_ALL=0"
+set "FLAG_AUTO_BUILD=0"
 set "FLAG_PRINT=0"
 set "NO_PAUSE=0"
 set "NEXT_IS_VER=0"
@@ -41,6 +22,40 @@ set "FWD_ARGS="
 for %%A in (%*) do call :parse_arg "%%~A"
 
 if "%FLAG_PRINT%"=="1" set "NO_PAUSE=1"
+
+call :detect_engines
+
+if "%BUILT_COUNT%"=="0" (
+  if "%FLAG_AUTO_BUILD%"=="1" (
+    call :run_build
+    if errorlevel 1 (
+      if "%NO_PAUSE%"=="0" pause
+      exit /b 1
+    )
+    call :detect_engines
+  ) else if "%NO_PAUSE%"=="0" if "%FLAG_PRINT%"=="0" (
+    echo [INFO] No compiled TiaMcpServer.exe found yet.
+    echo [INFO] Aun no hay un ejecutable TiaMcpServer.exe compilado.
+    echo.
+    set "DO_BUILD=Y"
+    set /p "DO_BUILD=Build automatically now from source? / Compilar ahora automaticamente? [Y/n]: "
+    if /i "%DO_BUILD%"=="Y" (
+      call :run_build
+      if errorlevel 1 (
+        pause
+        exit /b 1
+      )
+      call :detect_engines
+    ) else if /i "%DO_BUILD%"=="S" (
+      call :run_build
+      if errorlevel 1 (
+        pause
+        exit /b 1
+      )
+      call :detect_engines
+    )
+  )
+)
 
 if "%BUILT_COUNT%"=="0" (
   echo [ERROR] No TiaMcpServer.exe engine found. Build from source first:
@@ -141,13 +156,48 @@ echo.
 echo Restart your AI client after registration. / Reinicia tu cliente IA al terminar.
 echo EN: Safe read-only mode is enabled by default. Add --allow-write (offline project) and/or --allow-plc-download (live PLC) only when needed.
 echo ES: El modo seguro de solo lectura esta activo por defecto. Usa --allow-write (proyecto offline) y/o --allow-plc-download (PLC real) solo cuando sea necesario.
-echo EN: Multi-version: use --all (side-by-side) or --tia-major-version 19^|20^|21.
-echo ES: Multi-version: usa --all (sin conflicto) o --tia-major-version 19^|20^|21.
+echo EN: Multi-version: use --all (side-by-side) or --tia-major-version 19^|20^|21. Auto-build: --auto-build.
+echo ES: Multi-version: usa --all (sin conflicto) o --tia-major-version 19^|20^|21. Autocompilar: --auto-build.
 echo EN: Lite profile lists core tools; use --full for all tools (note: VS Code/Copilot cap is 128, Windsurf 100).
-echo ES: El perfil lite lista las herramientas principales; usa --full para todas (limite VS Code/Copilot: 128, Windsurf: 100).
+echo ES: El perfil lite lista las herramientas principales; usa --full para todas (limite VS Code/Copilot: 128, Windsurf 100).
 echo EN/ES: Diagnostics / Diagnostico: tia.cmd doctor [--fix]  ^|  Manual snippet: setup-mcp.bat --print
 if "%NO_PAUSE%"=="0" pause
 exit /b %RC%
+
+:detect_engines
+set "EXE_21=%~dp0runtime\v21\TiaMcpServer.exe"
+if not exist "%EXE_21%" set "EXE_21=%~dp0tools\tiaportal-mcp\src\TiaMcpServer\bin\Release\net48\TiaMcpServer.exe"
+if not exist "%EXE_21%" set "EXE_21="
+
+set "EXE_20=%~dp0runtime\v20\TiaMcpServer.exe"
+if not exist "%EXE_20%" set "EXE_20=%~dp0tools\tiaportal-mcp\src\TiaMcpServer\bin-v20\Release\net48\TiaMcpServer.exe"
+if not exist "%EXE_20%" set "EXE_20="
+
+set "EXE_19=%~dp0runtime\v19\TiaMcpServer.exe"
+if not exist "%EXE_19%" set "EXE_19=%~dp0tools\tiaportal-mcp\src\TiaMcpServer\bin-v19\Release\net48\TiaMcpServer.exe"
+if not exist "%EXE_19%" set "EXE_19="
+
+set "BUILT_COUNT=0"
+set "ONLY_VER="
+set "ONLY_EXE="
+set "BUILT_LIST="
+
+if defined EXE_21 (set /a BUILT_COUNT+=1 & set "ONLY_VER=21" & set "ONLY_EXE=%EXE_21%" & set "BUILT_LIST=V21")
+if defined EXE_20 (set /a BUILT_COUNT+=1 & set "ONLY_VER=20" & set "ONLY_EXE=%EXE_20%" & if defined BUILT_LIST (set "BUILT_LIST=%BUILT_LIST%, V20") else (set "BUILT_LIST=V20"))
+if defined EXE_19 (set /a BUILT_COUNT+=1 & set "ONLY_VER=19" & set "ONLY_EXE=%EXE_19%" & if defined BUILT_LIST (set "BUILT_LIST=%BUILT_LIST%, V19") else (set "BUILT_LIST=V19"))
+goto :eof
+
+:run_build
+echo.
+if defined REQ_VER (
+  echo [BUILD] Running scripts\Build-Server.ps1 -TiaVersion %REQ_VER% ...
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\Build-Server.ps1" -TiaVersion %REQ_VER%
+) else (
+  echo [BUILD] Running scripts\Build-Server.ps1 ...
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\Build-Server.ps1"
+)
+echo.
+exit /b %ERRORLEVEL%
 
 :parse_arg
 set "ARG=%~1"
@@ -159,6 +209,7 @@ if "%NEXT_IS_VER%"=="1" (
 if /i "%ARG%"=="--tia-major-version" (set "NEXT_IS_VER=1" & goto :eof)
 if /i "%ARG%"=="-tia-major-version" (set "NEXT_IS_VER=1" & goto :eof)
 if /i "%ARG%"=="--all" (set "FLAG_ALL=1" & goto :eof)
+if /i "%ARG%"=="--auto-build" (set "FLAG_AUTO_BUILD=1" & goto :eof)
 if /i "%ARG%"=="--no-pause" (set "NO_PAUSE=1" & goto :eof)
 if /i "%ARG%"=="--print" set "FLAG_PRINT=1"
 if defined FWD_ARGS (set "FWD_ARGS=%FWD_ARGS% "%~1"") else (set "FWD_ARGS="%~1"")

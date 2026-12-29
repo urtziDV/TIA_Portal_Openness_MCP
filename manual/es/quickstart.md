@@ -1,4 +1,4 @@
-# Inicio Rápido — Manual de Usuario TIA Portal MCP (v2.8.1)
+# Inicio Rápido — Manual de Usuario TIA Portal MCP (v2.8.2)
 
 [English](../quickstart.md) · **Español**
 

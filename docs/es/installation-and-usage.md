@@ -1,4 +1,4 @@
-# Guía de Instalación y Uso (v2.8.1)
+# Guía de Instalación y Uso (v2.8.2)
 
 [English](../installation-and-usage.md) · **Español**
 
@@ -99,9 +99,9 @@ Usa el lanzador universal **`tia.cmd`** — elige automáticamente el motor comp
 
 ## 5. Registrar el servidor MCP en tu cliente IA
 
-Clientes configurados automáticamente: **Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf y Cline**.
+Clientes configurados automáticamente: **Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Antigravity, DeepSeek Harness, Windsurf y Cline**.
 
-Ejecuta el lanzador universal **`setup-mcp.bat`** (si hay varias versiones compiladas te pregunta si quieres registrar todas sin conflicto o solo una), o usa la CLI:
+Ejecuta el lanzador universal **`setup-mcp.bat`** (si aún no está compilado te pregunta si compilarlo automáticamente desde código fuente; usa `--auto-build` para hacerlo sin preguntar; si hay varias versiones compiladas te pregunta si quieres registrar todas sin conflicto o solo una), o usa la CLI:
 
 ```powershell
 # Multi-versión sin conflicto (crea tia-portal-v19, tia-portal-v20, ...):

@@ -219,11 +219,14 @@ namespace TiaMcpServer.Cli
                 Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.VsCode, full, allowWrite, allowPlcDownload, lang, auditLog, serverKey));
                 Console.WriteLine();
                 Console.WriteLine(Loc.T(
-                    "Gemini CLI / Windsurf / Cline use the same mcpServers shape as the first snippet.",
-                    "Gemini CLI / Windsurf / Cline usan el mismo formato mcpServers del primer bloque."));
+                    "Antigravity (~/.gemini/config/mcp_config.json), Gemini CLI, Windsurf, and Cline use the same mcpServers shape as the first snippet.",
+                    "Antigravity (~/.gemini/config/mcp_config.json), Gemini CLI, Windsurf y Cline usan el mismo formato mcpServers del primer bloque."));
                 Console.WriteLine();
                 Console.WriteLine($"Codex — %USERPROFILE%\\.codex\\config.toml (TOML) [{serverKey} — TIA V{ver}]:");
                 Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.CodexToml, full, allowWrite, allowPlcDownload, lang, auditLog, serverKey));
+                Console.WriteLine();
+                Console.WriteLine($"DeepSeek Harness — %USERPROFILE%\\.dsh\\profiles\\web\\cordis.patch.yml (YAML) [{serverKey} — TIA V{ver}]:");
+                Console.WriteLine(McpConfigInstaller.Snippet(exe, ver, McpConfigInstaller.HostStyle.DeepSeekHarnessYaml, full, allowWrite, allowPlcDownload, lang, auditLog, serverKey));
                 return 0;
             }
 
@@ -363,7 +366,11 @@ namespace TiaMcpServer.Cli
         private static bool MatchesHost(string hostName, string query)
         {
             string norm(string s) => s.Replace(" ", "").Replace("-", "").ToLowerInvariant();
-            return norm(hostName).Contains(norm(query));
+            string q = norm(query);
+            string h = norm(hostName);
+            if (q == "agy" && h == "antigravity") return true;
+            if (q == "dsh" && h == "deepseekharness") return true;
+            return h.Contains(q);
         }
 
         // ---- helpers ----
@@ -417,7 +424,7 @@ USAGE
   tia export   <project.apXX> --plc NAME --out DIR --block PATH [--scl]
   tia import   <project.apXX> --plc NAME --from DIR [--no-overwrite]
   tia prewarm  [--stop]                                   Hold a headless instance open (~1s attach after)
-  tia config   [--host claude|claude-code|cursor|vscode|codex|gemini|windsurf|cline]
+  tia config   [--host claude|claude-code|cursor|vscode|codex|gemini|antigravity|deepseek|windsurf|cline]
                [--name KEY | --versioned-name] [--print] [--full] [--lang en|es]
                [--allow-write] [--allow-plc-download] [--audit-log PATH]
                                                           Register this MCP into detected AI hosts (safe read-only by default).
@@ -441,7 +448,7 @@ USO
   tia export   <project.apXX> --plc NAME --out DIR --block PATH [--scl]
   tia import   <project.apXX> --plc NAME --from DIR [--no-overwrite]
   tia prewarm  [--stop]                                   Mantiene una instancia headless abierta (~1s al reconectar)
-  tia config   [--host claude|claude-code|cursor|vscode|codex|gemini|windsurf|cline]
+  tia config   [--host claude|claude-code|cursor|vscode|codex|gemini|antigravity|deepseek|windsurf|cline]
                [--name KEY | --versioned-name] [--print] [--full] [--lang en|es]
                [--allow-write] [--allow-plc-download] [--audit-log RUTA]
                                                           Registra este MCP en clientes IA detectados (solo lectura por defecto).

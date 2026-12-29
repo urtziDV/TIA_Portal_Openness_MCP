@@ -84,6 +84,46 @@ namespace TiaMcpServer.Tests
                       && codexCmds["tia-portal-v20"] == @"C:\tia\v20\TiaMcpServer.exe"
                       && codexCmds["tia-portal"] == @"C:\tia\v21\TiaMcpServer.exe",
                     "RegisteredCommands parses all 3 side-by-side Codex TOML entries without ignoring versioned keys");
+
+                // ---- Antigravity host presence & mcp_config.json compatibility ----
+                var known = McpConfigInstaller.KnownHosts();
+                check(known.Exists(h => h.Name == "Antigravity" && h.Style == McpConfigInstaller.HostStyle.McpServers && h.ConfigPath.EndsWith("mcp_config.json", StringComparison.OrdinalIgnoreCase)),
+                    "KnownHosts includes Antigravity (~/.gemini/config/mcp_config.json)");
+                check(known.Exists(h => h.Name == "DeepSeek Harness" && h.Style == McpConfigInstaller.HostStyle.DeepSeekHarnessYaml && h.ConfigPath.EndsWith("cordis.patch.yml", StringComparison.OrdinalIgnoreCase)),
+                    "KnownHosts includes DeepSeek Harness (cordis.patch.yml)");
+
+                string agyPath = Path.Combine(tmpDir, "mcp_config.json");
+                McpConfigInstaller.Apply(agyPath, @"C:\tia\v19\TiaMcpServer.exe", 19, McpConfigInstaller.HostStyle.McpServers, lang: "es");
+                var agyHost = new McpConfigInstaller.Host("Antigravity", agyPath, McpConfigInstaller.HostStyle.McpServers);
+                check(McpConfigInstaller.RegisteredCommand(agyHost) == @"C:\tia\v19\TiaMcpServer.exe",
+                    "Antigravity mcp_config.json round-trips command cleanly");
+
+                // ---- DeepSeek Harness Cordis YAML patch: unrelated block + side-by-side V19/V20/default + idempotent update ----
+                string dshPath = Path.Combine(tmpDir, "cordis.patch.yml");
+                File.WriteAllText(dshPath,
+                    "- insert:\n" +
+                    "    - id: ecc-hooks-claude-code\n" +
+                    "      name: '@deepseek-ai/dsh-hooks-claude-code'\n" +
+                    "      config:\n" +
+                    "        configPath: C:\\dsh\\hooks.json\n");
+                McpConfigInstaller.Apply(dshPath, @"C:\tia\v19\TiaMcpServer.exe", 19, McpConfigInstaller.HostStyle.DeepSeekHarnessYaml, serverKey: McpConfigInstaller.VersionedServerKey(19));
+                McpConfigInstaller.Apply(dshPath, @"C:\tia\v20\TiaMcpServer.exe", 20, McpConfigInstaller.HostStyle.DeepSeekHarnessYaml, serverKey: McpConfigInstaller.VersionedServerKey(20));
+                McpConfigInstaller.Apply(dshPath, @"C:\tia\v21\TiaMcpServer.exe", 21, McpConfigInstaller.HostStyle.DeepSeekHarnessYaml);
+                // Re-apply V19 with updated path — must replace ONLY the V19 block.
+                McpConfigInstaller.Apply(dshPath, @"C:\tia\v19-new\TiaMcpServer.exe", 19, McpConfigInstaller.HostStyle.DeepSeekHarnessYaml, full: true, serverKey: McpConfigInstaller.VersionedServerKey(19));
+
+                string dshText = File.ReadAllText(dshPath);
+                check(dshText.Contains("ecc-hooks-claude-code"), "DeepSeek Harness YAML preserves unrelated plugin block");
+                check(dshText.Contains("TIA_MCP_PROFILE: 'full'"), "DeepSeek Harness YAML writes full profile env when requested");
+                check(!dshText.Contains(@"C:\tia\v19\TiaMcpServer.exe"), "DeepSeek Harness YAML replaces previous V19 marker block cleanly");
+
+                var dshHost = new McpConfigInstaller.Host("DeepSeek Harness", dshPath, McpConfigInstaller.HostStyle.DeepSeekHarnessYaml);
+                var dshCmds = McpConfigInstaller.RegisteredCommands(dshHost);
+                check(dshCmds.Count == 3
+                      && dshCmds["tia-portal-v19"] == @"C:\tia\v19-new\TiaMcpServer.exe"
+                      && dshCmds["tia-portal-v20"] == @"C:\tia\v20\TiaMcpServer.exe"
+                      && dshCmds["tia-portal"] == @"C:\tia\v21\TiaMcpServer.exe",
+                    "RegisteredCommands parses all 3 side-by-side DeepSeek Harness YAML entries accurately");
             }
             finally
             {

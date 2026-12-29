@@ -1,4 +1,4 @@
-# Installation & Usage Guide (v2.8.1)
+# Installation & Usage Guide (v2.8.2)
 
 **English** · [Español](es/installation-and-usage.md)
 
@@ -99,9 +99,9 @@ Use the universal launcher **`tia.cmd`** — it automatically selects the built 
 
 ## 5. Register in Your AI Client
 
-Supported automatically: **Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf, Cline**.
+Supported automatically: **Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Antigravity, DeepSeek Harness, Windsurf, Cline**.
 
-Run the universal **`setup-mcp.bat`** (on multi-version PCs it prompts whether to register all side-by-side without conflict or a single version), or use the CLI directly:
+Run the universal **`setup-mcp.bat`** (offers to auto-build from source if not compiled yet; use `--auto-build` for non-interactive setup; on multi-version PCs it prompts whether to register all side-by-side without conflict or a single version), or use the CLI directly:
 
 ```powershell
 # Multi-version side-by-side (creates tia-portal-v19, tia-portal-v20, ... with zero conflict):

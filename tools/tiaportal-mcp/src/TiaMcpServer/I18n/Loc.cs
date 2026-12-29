@@ -49,7 +49,7 @@ namespace TiaMcpServer.I18n
 
         public static string T(string en, string es) => IsSpanish ? es : en;
 
-        public static string F(string enFormat, string esFormat, params object[] args)
+        public static string F(string enFormat, string esFormat, params object?[] args)
             => string.Format(IsSpanish ? CultureInfo.GetCultureInfo("es-ES") : CultureInfo.InvariantCulture,
                              IsSpanish ? esFormat : enFormat, args);
     }

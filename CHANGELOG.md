@@ -1,5 +1,24 @@
 ﻿# Change Log
 
+## [2.8.2] - 2026-12-29 - Security Patch (YamlDotNet 18.1.2), Antigravity & DeepSeek Harness Support, One-Click Auto-Build & Zero-Warning Build
+
+### Security
+- Upgraded **`YamlDotNet` `13.7.1` → `18.1.2`** across all three `.csproj` files (`TiaMcpServer.csproj`, `TiaMcpServer.V19.csproj`, `TiaMcpServer.V20.csproj`) to fix high-severity advisory **`GHSA-r5w3-c3gf-w53h`** (`NU1903`). Verified YAML spec deserialization end-to-end with `tia.cmd gen --dry-run`.
+
+### Added
+- **Antigravity & DeepSeek Harness auto-registration**: `McpConfigInstaller.cs` and `tia doctor` now detect and manage **Antigravity** (`~/.gemini/config/mcp_config.json`, `mcpServers`) and **DeepSeek Harness** (`%DSH_HOME%\profiles\web\cordis.patch.yml` / `~/.dsh\profiles\web\cordis.patch.yml`, Cordis YAML patch with `# BEGIN/END TIA-PORTAL-MCP: <key>` markers for safe side-by-side coexistence). Added `--host agy` and `--host dsh` aliases plus DSH YAML output in `tia config --print`.
+- **One-click auto-build in `setup-mcp.bat`**: offers to run `scripts\Build-Server.ps1` automatically when no compiled engine exists yet (plus `--auto-build` for non-interactive setups).
+- **`.gitattributes`**: enforces `CRLF` on `.bat`/`.cmd`/`.ps1` and `LF` on C#/docs/JSON/YAML/Python/SVG.
+- **Unit tests**: +7 new assertions in `MultiVersionConfigTests.cs` covering Antigravity and side-by-side DeepSeek Harness YAML patches.
+
+### Changed
+- **Zero-warning build**: fixed `MSB3539` (moved `BaseIntermediateOutputPath` before `Sdk.props` in V19/V20 `.csproj`), `CS8604` (`Loc.F`), `CS8602` (`OpcUaLiveReader.cs`), `CS0162` (`Portal.Blocks.cs`), and `CS0649` (`Portal.HwHmiConnection.cs`).
+- Updated `README.md`, `README.es.md`, `docs/installation-and-usage.md`, `docs/es/installation-and-usage.md`, `manual/quickstart.md`, and `manual/es/quickstart.md`.
+
+### Verification
+- `scripts/Build-Server.ps1` (auto-detected TIA Portal V19): **0 warnings, 0 errors** (100% MIT).
+- `scripts/Run-LocalChecks.ps1 -AllowLocalRuntime`: **ALL 4 GATES PASSED** (0 CJK, 0 promo, 0 unexpected binaries, 0 dead tool references, `Validate-Bundle.ps1 -Strict` PASSED for `2.8.2`, offline suite **828 passed, 0 failed, 0 skipped**).
+
 ## [2.8.1] - 2026-12-29 - Universal Multi-Version Launchers & Side-by-Side MCP Registration
 
 ### Added

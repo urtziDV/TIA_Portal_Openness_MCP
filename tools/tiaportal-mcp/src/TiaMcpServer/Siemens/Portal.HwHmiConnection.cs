@@ -19,10 +19,10 @@ namespace TiaMcpServer.Siemens
     {
         internal sealed class HwConnectionAttempt
         {
-            public bool Created;
-            public object? Connection;
+            public bool Created = false;
+            public object? Connection = null;
             /// <summary>Reason creation failed; also populated if creation succeeded but renaming failed.</summary>
-            public string? Error;
+            public string? Error = null;
             public string Readback = string.Empty;
         }
 
