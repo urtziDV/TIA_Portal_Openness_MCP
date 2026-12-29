@@ -35,7 +35,11 @@ Para añadir tu usuario al grupo `Siemens TIA Openness` automáticamente (solici
 
 ## 3. Registrar en tu Cliente IA — **stdio recomendado**
 
-Ejecuta el lanzador universal **`setup-mcp.bat`** en la raíz del repositorio:
+Haz doble clic en **`setup-mcp.bat`** en la raíz del repositorio para abrir el **configurador visual bilingüe** (sin escribir comandos): elige versiones de TIA (única o en paralelo), permisos de seguridad (solo lectura / escritura offline / PLC real), perfil (`lite`/`full`), auditoría y qué clientes IA configurar de los 10 soportados. También puedes pasar flags CLI (`--all`, `--auto-build`, `--allow-write`, `--print`, `--cli`) desde consola:
+
+<p align="center">
+  <img src="../../docs/assets/demo-wizard-setup.gif" alt="Demo del asistente visual en 4 pasos" width="88%" />
+</p>
 
 - Si tienes **1 versión compilada**, la registra automáticamente como `tia-portal`.
 - Si tienes **2 o más versiones compiladas**, te permite registrar **todas en paralelo sin conflicto** (`tia-portal-v19`, `tia-portal-v20`, `tia-portal-v21`) o ejecutar directamente `.\setup-mcp.bat --all --lang es`.

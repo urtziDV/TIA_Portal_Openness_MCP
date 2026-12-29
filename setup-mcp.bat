@@ -1,15 +1,22 @@
 ﻿@echo off
 chcp 65001 >nul
 setlocal
-rem Universal MCP registration script (TIA Portal V19 / V20 / V21).
-rem Script universal de registro MCP (TIA Portal V19 / V20 / V21).
-rem Supports side-by-side multi-version setups without conflicts and optional one-click auto-build:
-rem   setup-mcp.bat                         Auto-detects built engines (offers to build if missing; prompts if 2+ versions exist)
+rem Universal MCP configurator & registration script (TIA Portal V19 / V20 / V21).
+rem Configurador visual y script universal de registro MCP (TIA Portal V19 / V20 / V21).
+rem
+rem Double-click (no arguments) opens the bilingual Windows GUI configurator (no commands needed!):
+rem Haz doble clic (sin argumentos) para abrir el configurador visual bilingue (sin comandos):
+rem   setup-mcp.bat                         Opens GUI configurator / Abre el configurador visual
+rem   setup-mcp.bat --gui                   Opens GUI configurator explicitly
+rem   setup-mcp.bat --cli                   Forces console/terminal mode
 rem   setup-mcp.bat --auto-build            Builds automatically from source without prompting when no engine is found
 rem   setup-mcp.bat --all                   Registers every built version side-by-side (tia-portal-v19, tia-portal-v20, ...)
 rem   setup-mcp.bat --tia-major-version 19  Registers only V19 (use --versioned-name to register as tia-portal-v19)
 rem   setup-mcp.bat --print                 Prints manual JSON/TOML/YAML snippets without writing files or pausing
 rem Existing configs are merged and backed up as *.bak.
+
+if "%~1"=="" goto :launch_gui
+if /i "%~1"=="--gui" goto :launch_gui
 
 set "REQ_VER="
 set "FLAG_ALL=0"
@@ -20,6 +27,22 @@ set "NEXT_IS_VER=0"
 set "FWD_ARGS="
 
 for %%A in (%*) do call :parse_arg "%%~A"
+goto :after_parse
+
+:launch_gui
+start "" /min powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0scripts\Setup-McpGui.ps1"
+exit /b 0
+
+:cli_defaults
+set "REQ_VER="
+set "FLAG_ALL=0"
+set "FLAG_AUTO_BUILD=0"
+set "FLAG_PRINT=0"
+set "NO_PAUSE=0"
+set "NEXT_IS_VER=0"
+set "FWD_ARGS="
+
+:after_parse
 
 if "%FLAG_PRINT%"=="1" set "NO_PAUSE=1"
 
@@ -208,6 +231,7 @@ if "%NEXT_IS_VER%"=="1" (
 )
 if /i "%ARG%"=="--tia-major-version" (set "NEXT_IS_VER=1" & goto :eof)
 if /i "%ARG%"=="-tia-major-version" (set "NEXT_IS_VER=1" & goto :eof)
+if /i "%ARG%"=="--cli" goto :eof
 if /i "%ARG%"=="--all" (set "FLAG_ALL=1" & goto :eof)
 if /i "%ARG%"=="--auto-build" (set "FLAG_AUTO_BUILD=1" & goto :eof)
 if /i "%ARG%"=="--no-pause" (set "NO_PAUSE=1" & goto :eof)

@@ -4,7 +4,7 @@
 
 # Servidor MCP para TIA Portal Openness
 
-**Controla Siemens TIA Portal V20 y V21 desde cualquier cliente IA o CLI declarativa — bilingüe, compilado desde código fuente, MIT y seguro por defecto.**
+**Controla Siemens TIA Portal V19, V20 y V21 desde cualquier cliente IA o CLI declarativa — bilingüe, compilado desde código fuente, MIT y seguro por defecto.**
 
 [English](README.md) · **Español**
 
@@ -26,12 +26,13 @@
 </p>
 
 <p>
-  <a href="#-demos-en-vivo">Demos</a> ·
-  <a href="#-capturas-y-arquitectura">Capturas</a> ·
-  <a href="#-inicio-rápido">Inicio Rápido</a> ·
-  <a href="#-seguridad-en-dos-niveles-y-auditoría">Seguridad</a> ·
-  <a href="#-stack-y-lenguajes">Tecnologías</a> ·
-  <a href="#-mapa-de-documentación">Documentación</a>
+  <a href="#demos-en-vivo">Demos</a> ·
+  <a href="#capturas-y-arquitectura">Capturas</a> ·
+  <a href="#ides-y-clientes-ia-compatibles">IDEs y Clientes</a> ·
+  <a href="#inicio-rápido">Inicio Rápido</a> ·
+  <a href="#seguridad-en-dos-niveles-y-auditoría">Seguridad</a> ·
+  <a href="#stack-y-lenguajes">Tecnologías</a> ·
+  <a href="#mapa-de-documentación">Documentación</a>
 </p>
 
 </div>
@@ -40,11 +41,16 @@
 
 > **Libre, código abierto y solo código fuente (`MIT`).** Sin clave de licencia, sin telemetría, sin envoltorios comerciales y **sin ejecutables precompilados en Git**. Audita y compila localmente desde el código fuente con `scripts\Build-Server.ps1`.
 
-Controla **Siemens TIA Portal V19, V20 o V21** desde **Cursor, VS Code, Claude Desktop, Claude Code, Codex, Gemini CLI, Windsurf, Cline**, cualquier cliente MCP HTTP o directamente mediante la CLI declarativa **`tia`** (`tia gen spec.yaml`).
+Controla **Siemens TIA Portal V19, V20 o V21** desde **Antigravity, DeepSeek Harness, Cursor, VS Code, Claude Desktop, Claude Code, Codex, Gemini CLI, Windsurf, Cline**, cualquier cliente MCP HTTP o directamente mediante la CLI declarativa **`tia`** (`tia gen spec.yaml`).
 
 ---
 
 ## Demos en vivo
+
+<p align="center">
+  <img src="docs/assets/demo-wizard-setup.gif" alt="Demo del asistente visual en 4 pasos" width="90%" /><br />
+  <sub><i>Asistente visual en 4 pasos (<code>setup-mcp.bat</code>): detecta tu TIA Portal, elige permisos en lenguaje claro, marca tus clientes IA y copia el primer mensaje — sin escribir comandos.</i></sub>
+</p>
 
 | Compilar desde fuente y ejecutar `doctor` (`--lang es`) | `FindTools` bilingüe, bloqueo PLC y `audit.jsonl` |
 | :---: | :---: |
@@ -56,6 +62,26 @@ Controla **Siemens TIA Portal V19, V20 o V21** desde **Cursor, VS Code, Claude D
 ## Capturas y arquitectura
 
 <table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/wizard-step1-pc.png" alt="Asistente visual — Paso 1: Tu equipo" width="100%" /><br />
+      <sub><b>Paso 1 — Tu equipo:</b> Detecta TIA V19/V20/V21, motor local y grupo Openness.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/wizard-step2-permissions.png" alt="Asistente visual — Paso 2: Permisos IA" width="100%" /><br />
+      <sub><b>Paso 2 — Permisos IA:</b> Tarjetas claras de Solo consulta / Offline / Solo laboratorio.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/wizard-step3-apps.png" alt="Asistente visual — Paso 3: Aplicaciones compatibles" width="100%" /><br />
+      <sub><b>Paso 3 — Aplicaciones:</b> 10 clientes autodetectados, incl. Antigravity y DeepSeek Harness.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/wizard-step4-apply.png" alt="Asistente visual — Paso 4: Aplicar y listo" width="100%" /><br />
+      <sub><b>Paso 4 — Aplicar y listo:</b> Resumen visual, aplicación en 1 clic y prompt de ejemplo.</sub>
+    </td>
+  </tr>
   <tr>
     <td width="50%" align="center">
       <img src="docs/assets/screenshot-ide-mcp.jpg" alt="IDE con bloque SCL y asistente MCP" width="100%" /><br />
@@ -89,9 +115,37 @@ Controla **Siemens TIA Portal V19, V20 o V21** desde **Cursor, VS Code, Claude D
   - [**239 herramientas**](manifest/tools-list.json) organizadas en `[L0]`/`[L1]`/`[L2]`. El perfil `lite` por defecto expone las esenciales más `FindTools`/`CallTool` para respetar los límites de clientes como Copilot (128) o Windsurf (100).
   - Soporte triple para **TIA Portal V19**, **V20** (`Siemens.Engineering.dll` monolítica) y **V21** (DLLs modulares).
   - Formato textual **S7DCL** (`.s7dcl` + `.s7res`) y sincronización Git mediante **VCI** (`tools/vci-watch/`).
+- **Configurador visual sin comandos (`setup-mcp.bat`):**
+  - Hacer doble clic en **`setup-mcp.bat`** abre una interfaz gráfica nativa bilingüe en Windows (`scripts/Setup-McpGui.ps1`) para compilar el motor, añadir el grupo `Siemens TIA Openness`, elegir permisos de seguridad (Solo lectura / Escritura offline / Descarga PLC real), perfil (`lite`/`full`), idioma, log de auditoría y los **10** clientes IA compatibles — **sin escribir comandos**. Los flags CLI (`--print`, `--all`, `--auto-build`, `--allow-write`, `--cli`) siguen disponibles para automatización.
+- **Lanzadores universales multi-versión y autocompilación en un clic:**
+  - Un único **`tia.cmd`** y **`setup-mcp.bat`** para **TIA Portal V19, V20 y V21** (detecta `--tia-major-version`, `TIA_MAJOR_VERSION` o extensiones `.ap19/.ap20/.ap21`, sin cambiar silenciosamente a otra versión).
+  - **`setup-mcp.bat`** ofrece compilar desde código fuente si falta el motor (o usa `--auto-build` sin preguntar), y **`--all` / `--versioned-name`** registra varias versiones en paralelo (`tia-portal-v19`, `tia-portal-v20`, `tia-portal-v21`) sin conflictos.
+- **Dependencias reforzadas y compilación limpia:**
+  - **`YamlDotNet 18.1.2`** parcheado (`GHSA-r5w3-c3gf-w53h` corregido, sin aviso `NU1903`), compilación con **`0` advertencias**, finales de línea normalizados (`.gitattributes`) y **SBOM CycloneDX 1.5** automático en cada release.
 - **CI honesta:**
-  - GitHub Actions ejecuta pruebas offline (`791` aserciones), comprobación de referencias muertas, validación de paquete y puerta cero-chino/cero-binarios.
+  - GitHub Actions ejecuta pruebas offline (**`828` aserciones**, `.NET 8`), comprobación de referencias muertas, validación de paquete, puerta cero-chino/cero-binarios y generación automática de SBOM ([`.github/workflows/release-sbom.yml`](.github/workflows/release-sbom.yml)).
   - Las pruebas reales contra TIA Portal se ejecutan manualmente con runner propio Windows ([`.github/workflows/self-hosted-tia-e2e.yml`](.github/workflows/self-hosted-tia-e2e.yml)).
+
+---
+
+## IDEs y clientes IA compatibles
+
+Los **10** clientes siguientes se detectan, respaldan (`*.bak`) y configuran automáticamente con **`setup-mcp.bat`** (o `tia.cmd config --host <alias>`):
+
+| Cliente / IDE | Archivo de configuración | Formato | Alias `--host` |
+| :--- | :--- | :--- | :--- |
+| **Antigravity** | `~/.gemini/config/mcp_config.json` | JSON (`mcpServers`) | `agy` / `antigravity` |
+| **DeepSeek Harness** | `~/.dsh/profiles/web/cordis.patch.yml` *(o `$DSH_HOME`)* | YAML Cordis (`@deepseek-ai/dsh-mcp-client`) | `dsh` / `deepseek` |
+| **Cursor** | `~/.cursor/mcp.json` | JSON (`mcpServers`) | `cursor` |
+| **VS Code** | `%APPDATA%\Code\User\mcp.json` | JSON (`servers`) | `vscode` |
+| **Claude Desktop** | `%APPDATA%\Claude\claude_desktop_config.json` | JSON (`mcpServers`) | `claude` |
+| **Claude Code** | `~/.claude.json` | JSON (`mcpServers`) | `claude-code` |
+| **Codex** | `~/.codex/config.toml` | TOML (`[mcp_servers.*]`) | `codex` |
+| **Gemini CLI** | `~/.gemini/settings.json` | JSON (`mcpServers`) | `gemini` |
+| **Windsurf** | `~/.codeium/windsurf/mcp_config.json` | JSON (`mcpServers`) | `windsurf` |
+| **Cline** | `%APPDATA%\Code\User\globalStorage\saoudrizwan.claude-dev\settings\cline_mcp_settings.json` | JSON (`mcpServers`) | `cline` |
+
+> Usa **`setup-mcp.bat --print`** para copiar los bloques en cualquier otro cliente MCP, y **`setup-mcp.bat --all`** en equipos multi-versión para registrar `tia-portal-v19` / `tia-portal-v20` / `tia-portal-v21` en paralelo sin sobrescribirse. En DeepSeek Harness se usan marcadores `# BEGIN/END TIA-PORTAL-MCP: <key>` para no tocar tus otros plugins.
 
 ---
 
@@ -140,9 +194,11 @@ Detalles y verificación SHA-256: [docs/es/build-from-source.md](docs/es/build-f
 .\tia.cmd doctor --fix --lang es  # Añade el usuario al grupo Siemens TIA Openness (UAC)
 ```
 
-### 3. Registrar en tu cliente IA
+### 3. Configurar visualmente (sin comandos) o por CLI
 
-Ejecuta el lanzador universal `setup-mcp.bat` (autocompila desde código fuente si falta, autodetecta V19/V20/V21 y configura Claude Desktop/Code, Cursor, VS Code, Codex, Gemini CLI, **Antigravity**, **DeepSeek Harness**, Windsurf y Cline; si tienes varias versiones instaladas usa `--all` para registrar `tia-portal-v19` / `tia-portal-v20` / `tia-portal-v21` sin conflicto), o usa la CLI:
+**Recomendado — haz doble clic en `setup-mcp.bat`** para abrir el **configurador visual bilingüe** (compilación, grupo Openness, TIA V19/V20/V21 en paralelo, permisos de seguridad, perfil de herramientas, auditoría y los 10 clientes IA: **Antigravity**, **DeepSeek Harness**, Cursor, VS Code, Claude Desktop, Claude Code, Codex, Gemini CLI, Windsurf y Cline).
+
+O usa la terminal si prefieres flags CLI:
 
 ```powershell
 # Modo seguro de solo lectura (por defecto):

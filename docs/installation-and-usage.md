@@ -101,7 +101,20 @@ Use the universal launcher **`tia.cmd`** — it automatically selects the built 
 
 Supported automatically: **Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Antigravity, DeepSeek Harness, Windsurf, Cline**.
 
-Run the universal **`setup-mcp.bat`** (offers to auto-build from source if not compiled yet; use `--auto-build` for non-interactive setup; on multi-version PCs it prompts whether to register all side-by-side without conflict or a single version), or use the CLI directly:
+**Option A — Visual Configurator (no commands needed):** Double-click **`setup-mcp.bat`** in the repo root to open the native Windows GUI (`scripts\Setup-McpGui.ps1`). You can build the engine, check/add the `Siemens TIA Openness` group, choose safety permissions (Tier 0 / Tier 1 / Tier 2), tool profile (`lite`/`full`), language, audit log, and tick which AI clients to register (plus **Copy JSON / YAML** to clipboard for any other client).
+
+<p align="center">
+  <img src="assets/demo-wizard-setup.gif" alt="4-step visual setup wizard demo" width="88%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="assets/wizard-step2-permissions.png" alt="Step 2: AI Permissions" width="100%" /><br /><sub><b>Step 2 — Safety permissions</b></sub></td>
+    <td width="50%" align="center"><img src="assets/wizard-step3-apps.png" alt="Step 3: Compatible AI Apps" width="100%" /><br /><sub><b>Step 3 — 10 compatible AI apps</b></sub></td>
+  </tr>
+</table>
+
+**Option B — CLI / Automation:** Pass flags to `setup-mcp.bat` (e.g. `--auto-build`, `--all`, `--print`, `--cli`) or run `tia.cmd config` directly:
 
 ```powershell
 # Multi-version side-by-side (creates tia-portal-v19, tia-portal-v20, ... with zero conflict):

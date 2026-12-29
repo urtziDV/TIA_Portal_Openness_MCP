@@ -101,7 +101,20 @@ Usa el lanzador universal **`tia.cmd`** — elige automáticamente el motor comp
 
 Clientes configurados automáticamente: **Claude Desktop, Claude Code, Cursor, VS Code, Codex, Gemini CLI, Antigravity, DeepSeek Harness, Windsurf y Cline**.
 
-Ejecuta el lanzador universal **`setup-mcp.bat`** (si aún no está compilado te pregunta si compilarlo automáticamente desde código fuente; usa `--auto-build` para hacerlo sin preguntar; si hay varias versiones compiladas te pregunta si quieres registrar todas sin conflicto o solo una), o usa la CLI:
+**Opción A — Configurador visual (sin comandos):** Haz doble clic en **`setup-mcp.bat`** en la raíz del repositorio para abrir la interfaz gráfica nativa de Windows (`scripts\Setup-McpGui.ps1`). Desde ahí puedes compilar el motor, comprobar/añadir el grupo `Siemens TIA Openness`, elegir permisos de seguridad (Nivel 0 / Nivel 1 / Nivel 2), perfil (`lite`/`full`), idioma, auditoría y marcar en qué clientes IA registrarlo (además del botón **Copiar JSON / YAML** para cualquier otro cliente).
+
+<p align="center">
+  <img src="../assets/demo-wizard-setup.gif" alt="Demo del asistente visual en 4 pasos" width="88%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="../assets/wizard-step2-permissions.png" alt="Paso 2: Permisos IA" width="100%" /><br /><sub><b>Paso 2 — Permisos de seguridad</b></sub></td>
+    <td width="50%" align="center"><img src="../assets/wizard-step3-apps.png" alt="Paso 3: Aplicaciones compatibles" width="100%" /><br /><sub><b>Paso 3 — 10 aplicaciones IA compatibles</b></sub></td>
+  </tr>
+</table>
+
+**Opción B — CLI / Automatización:** Pasa flags a `setup-mcp.bat` (p. ej. `--auto-build`, `--all`, `--print`, `--cli`) o ejecuta `tia.cmd config` directamente:
 
 ```powershell
 # Multi-versión sin conflicto (crea tia-portal-v19, tia-portal-v20, ...):

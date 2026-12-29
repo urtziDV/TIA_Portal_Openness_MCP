@@ -35,7 +35,11 @@ To add your Windows user to `Siemens TIA Openness` automatically (prompts UAC):
 
 ## 3. Register in Your AI Client — **stdio recommended**
 
-Run the universal **`setup-mcp.bat`** in the repository root:
+Double-click **`setup-mcp.bat`** in the repository root to open the **bilingual visual configurator** (no commands needed): choose TIA versions (single or side-by-side), safety permissions (read-only / offline write / live PLC), tool profile (`lite`/`full`), audit log, and which of the 10 supported AI clients to configure. You can also pass CLI flags (`--all`, `--auto-build`, `--allow-write`, `--print`, `--cli`) from a terminal:
+
+<p align="center">
+  <img src="../docs/assets/demo-wizard-setup.gif" alt="4-step visual setup wizard demo" width="88%" />
+</p>
 
 - With **1 built version**, it registers automatically as `tia-portal`.
 - With **2+ built versions**, it lets you register **all side-by-side without conflict** (`tia-portal-v19`, `tia-portal-v20`, `tia-portal-v21`), or run `.\setup-mcp.bat --all --lang en` directly.
