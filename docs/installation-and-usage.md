@@ -1,4 +1,4 @@
-# Installation & Usage Guide (v2.8.2)
+# Installation & Usage Guide (v2.8.3)
 
 **English** · [Español](es/installation-and-usage.md)
 

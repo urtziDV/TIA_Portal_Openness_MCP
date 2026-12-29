@@ -93,7 +93,7 @@ namespace TiaMcpServer.Tests
                     "KnownHosts includes DeepSeek Harness (cordis.patch.yml)");
 
                 string agyPath = Path.Combine(tmpDir, "mcp_config.json");
-                McpConfigInstaller.Apply(agyPath, @"C:\tia\v19\TiaMcpServer.exe", 19, McpConfigInstaller.HostStyle.McpServers, lang: "es");
+                McpConfigInstaller.Apply(agyPath, @"C:\tia\v19\TiaMcpServer.exe", 19, McpConfigInstaller.HostStyle.McpServers, allowWrite: true, allowPlcDownload: true, lang: "es", auditLogPath: @"C:\logs\audit.jsonl");
                 var agyHost = new McpConfigInstaller.Host("Antigravity", agyPath, McpConfigInstaller.HostStyle.McpServers);
                 check(McpConfigInstaller.RegisteredCommand(agyHost) == @"C:\tia\v19\TiaMcpServer.exe",
                     "Antigravity mcp_config.json round-trips command cleanly");

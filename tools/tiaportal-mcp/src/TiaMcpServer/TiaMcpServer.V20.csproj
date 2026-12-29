@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>Latest</LangVersion>
     <OutputType>Exe</OutputType>
-    <AssemblyVersion>2.8.2</AssemblyVersion>
+    <AssemblyVersion>2.8.3</AssemblyVersion>
     <AssemblyName>TiaMcpServer</AssemblyName>
     <!-- Do not embed local source directory names in the distributed release executable. -->
     <DebugType Condition="'$(Configuration)'=='Release'">none</DebugType>

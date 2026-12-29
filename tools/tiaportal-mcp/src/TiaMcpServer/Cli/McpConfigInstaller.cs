@@ -127,18 +127,20 @@ namespace TiaMcpServer.Cli
             var entry = new JsonObject();
             if (style == HostStyle.VsCode) entry["type"] = "stdio";
             entry["command"] = exePath;
-            var args = new JsonArray("--tia-major-version", tiaMajorVersion.ToString());
+            var args = new JsonArray(
+                JsonValue.Create("--tia-major-version"),
+                JsonValue.Create(tiaMajorVersion.ToString()));
             if (!string.IsNullOrWhiteSpace(lang))
             {
-                args.Add("--lang");
-                args.Add(lang!.Trim().ToLowerInvariant());
+                args.Add(JsonValue.Create("--lang"));
+                args.Add(JsonValue.Create(lang!.Trim().ToLowerInvariant()));
             }
-            if (allowWrite) args.Add("--allow-write");
-            if (allowPlcDownload) args.Add("--allow-plc-download");
+            if (allowWrite) args.Add(JsonValue.Create("--allow-write"));
+            if (allowPlcDownload) args.Add(JsonValue.Create("--allow-plc-download"));
             if (!string.IsNullOrWhiteSpace(auditLogPath))
             {
-                args.Add("--audit-log");
-                args.Add(auditLogPath!.Trim());
+                args.Add(JsonValue.Create("--audit-log"));
+                args.Add(JsonValue.Create(auditLogPath!.Trim()));
             }
             entry["args"] = args;
             // The engine defaults to the lite roster and safe read-only mode on its own.

@@ -1,5 +1,11 @@
 ﻿# Change Log
 
+## [2.8.3] - 2026-12-29 - .NET 8 JSON Serialization Fix in McpConfigInstaller
+
+### Fixed
+- Replaced generic `JsonArray.Add<string>(...)` calls with `JsonArray.Add(JsonValue.Create(...))` in `McpConfigInstaller.BuildServerEntry` to prevent `InvalidOperationException` (`JsonValueCustomized<string>` requiring `TypeInfoResolver`) on `.NET 8` when serializing optional args (`--lang`, `--allow-write`, `--allow-plc-download`, `--audit-log`).
+- Expanded `MultiVersionConfigTests` (Antigravity case) to exercise every optional arg branch on `.NET 8` CI.
+
 ## [2.8.2] - 2026-12-29 - Security Patch (YamlDotNet 18.1.2), Antigravity & DeepSeek Harness Support, One-Click Auto-Build & Zero-Warning Build
 
 ### Security

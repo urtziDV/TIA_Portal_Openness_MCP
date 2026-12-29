@@ -1,6 +1,6 @@
 ﻿<div align="center">
 
-<img src="docs/assets/hero-banner.jpg" alt="TIA Portal Openness MCP v2.8.2" width="100%" />
+<img src="docs/assets/hero-banner.jpg" alt="TIA Portal Openness MCP v2.8.3" width="100%" />
 
 # TIA Portal Openness MCP Server
 
@@ -9,7 +9,7 @@
 **English** · [Español](README.es.md)
 
 <p>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-v2.8.2-009999?style=for-the-badge" alt="Version v2.8.2" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-v2.8.3-009999?style=for-the-badge" alt="Version v2.8.3" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT_(LGPL--3.0_opt--in)-10B981?style=for-the-badge" alt="License MIT" /></a>
   <img src="https://img.shields.io/badge/TIA_Portal-V19_%7C_V20_%7C_V21-0F766E?style=for-the-badge" alt="TIA Portal V19, V20 and V21" />
   <img src="https://img.shields.io/badge/Languages-English_%7C_Español-3B82F6?style=for-the-badge" alt="English and Spanish" />
@@ -69,7 +69,7 @@ Control **Siemens TIA Portal V19, V20, or V21** from **Cursor, VS Code, Claude D
 </table>
 
 <p align="center">
-  <img src="docs/assets/architecture.svg" alt="TIA Portal Openness MCP v2.8.2 Architecture" width="100%" />
+  <img src="docs/assets/architecture.svg" alt="TIA Portal Openness MCP v2.8.3 Architecture" width="100%" />
 </p>
 
 ---
