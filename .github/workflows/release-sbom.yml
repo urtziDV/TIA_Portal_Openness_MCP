@@ -15,18 +15,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check zero CJK and zero precompiled binaries
+        run: python3 scripts/Check-NoChinese.py
+
+      - name: Check dead tool references
+        run: python3 scripts/Check-DeadToolReferences.py
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
 
       - name: Run offline regression suite
         run: dotnet run --project tools/tiaportal-mcp/tests/TiaMcpServer.Tests/TiaMcpServer.Tests.csproj -c Release --nologo
-
-      - name: Check dead tool references
-        run: python3 scripts/Check-DeadToolReferences.py
-
-      - name: Check zero CJK and zero precompiled binaries
-        run: python3 scripts/Check-NoChinese.py
 
       - name: Generate CycloneDX SBOM (verify 100% MIT default build)
         run: python3 scripts/Generate-Sbom.py --out sbom-mit-default.cdx.json
